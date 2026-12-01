@@ -232,25 +232,34 @@ export const TimelineCreatorPage = () => {
       return;
     }
 
-    // Client-side quick check if movie is already known to be upcoming / unreleased
+    // Client-side quick check if movie is confirmed to be upcoming / unreleased
     const currentYear = new Date().getFullYear();
     const movieTitleLower = (selectedMovie?.title || activeMovieTitle || '').toLowerCase().trim();
-    const isKnownUpcoming = ['baththa', 'jailer 2', 'kaithi 2', 'rolex', 'avengers: secret wars', 'avatar 3'].some(t => movieTitleLower.includes(t));
-    const isLocalUnreleased = (selectedMovie && (
-      selectedMovie.isReleased === false ||
-      selectedMovie.releaseStatus === 'upcoming' ||
-      selectedMovie.releaseStatus === 'unreleased' ||
-      (selectedMovie.releaseYear && selectedMovie.releaseYear > currentYear) ||
-      (selectedMovie.releaseYear && selectedMovie.releaseYear >= 2026 && selectedMovie.isReleased !== true)
-    )) || isKnownUpcoming;
+
+    // Check if definitely released (theatrical or streaming/OTT)
+    const isConfirmedReleased = selectedMovie && (
+      selectedMovie.isReleased === true ||
+      selectedMovie.releaseStatus === 'released' ||
+      Boolean(selectedMovie.ottPlatform)
+    );
+
+    let isLocalUnreleased = false;
+    if (!isConfirmedReleased && selectedMovie) {
+      if (selectedMovie.releaseStatus === 'upcoming' || selectedMovie.releaseStatus === 'unreleased') {
+        isLocalUnreleased = true;
+      } else if (selectedMovie.releaseYear && selectedMovie.releaseYear > currentYear && selectedMovie.releaseStatus !== 'unknown') {
+        isLocalUnreleased = true;
+      }
+    }
 
     if (isLocalUnreleased) {
       const displayTitle = selectedMovie?.title || activeMovieTitle || 'This movie';
       const displayYear = selectedMovie?.releaseYear || 'Upcoming';
-      const msg = `"${displayTitle}" has not been released yet! Because this movie is not yet released, the exact canon story and climax cannot be revealed.`;
+      const msg = `"${displayTitle}" has not been officially released yet (${displayYear})! Exact canon story cannot be revealed for unreleased films.`;
       setError(msg);
       setExactStoryData({
         isUnreleased: true,
+        releaseStatus: selectedMovie?.releaseStatus || 'upcoming',
         movieTitle: displayTitle,
         releaseYear: displayYear,
         languageLabel: selectedMovie?.languageLabel,
@@ -271,19 +280,17 @@ export const TimelineCreatorPage = () => {
         selectedEventId: selectedEventId || null,
       });
 
-      if (res.success) {
-        if (res.data?.isUnreleased) {
+      if (res.success && res.data) {
+        if (res.data.isUnreleased) {
           setExactStoryData(res.data);
           setActiveViewMode('exact');
           setError(`Notice: "${res.data.movieTitle || 'This movie'}" has not been released yet! Exact canon story cannot be revealed for unreleased films.`);
           return;
         }
 
-        if (res.data?.story) {
-          setExactStoryData(res.data);
-          setActiveViewMode('exact');
-          return;
-        }
+        setExactStoryData(res.data);
+        setActiveViewMode('exact');
+        return;
       }
 
       throw new Error(res.message || 'Could not retrieve the exact story. Please retry.');
@@ -477,7 +484,7 @@ export const TimelineCreatorPage = () => {
                 {isResolving && (
                   <div className="p-3 bg-[#986421]/10 border border-[#986421]/25 rounded-xl text-[#986421] text-xs flex items-center gap-2 animate-pulse">
                     <div className="w-3.5 h-3.5 border-2 border-[#986421] border-t-transparent rounded-full animate-spin shrink-0" />
-                    <span>Searching MongoDB Atlas and verified external movie archives for "{customMovieInput}"...</span>
+                    <span>Searching Supabase and verified external movie archives for "{customMovieInput}"...</span>
                   </div>
                 )}
 

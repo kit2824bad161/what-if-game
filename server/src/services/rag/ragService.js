@@ -11,14 +11,8 @@ export class RagService {
     // 1. Generate query embedding vector
     const queryVector = await embeddingService.generateEmbedding(query);
 
-    // 2. Query filter
-    const filter = { movieId };
-    if (sectionType) {
-      filter.sectionType = sectionType;
-    }
-
-    // 3. Fetch chunks for this movie
-    const chunks = await MovieChunk.find(filter).lean();
+    // 2. Fetch chunks for this movie from Supabase
+    const chunks = await MovieChunk.findByMovieId(movieId, { sectionType });
 
     if (!chunks || chunks.length === 0) {
       return {
@@ -94,7 +88,7 @@ export class RagService {
 
     return {
       chunks: selectedChunks.map(c => ({
-        id: c._id,
+        id: c.id,
         chunkIndex: c.chunkIndex,
         sectionType: c.sectionType,
         text: c.chunkText,

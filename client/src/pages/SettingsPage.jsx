@@ -122,7 +122,7 @@ export const SettingsPage = () => {
             Backend & AI Connectivity Status
           </h2>
           <p className="text-xs text-[#654D63]">
-            Real-time status of the local Node.js backend, MongoDB connection, and Groq LLM integration.
+            Real-time status of the local Node.js backend, Supabase PostgreSQL connection, and Groq LLM integration.
           </p>
         </div>
 
@@ -146,9 +146,9 @@ export const SettingsPage = () => {
                 <span className="text-[11px] font-mono text-[#7E6C7D] uppercase block mb-1">Database</span>
                 <div className="flex items-center gap-2 font-bold text-sm text-[#200F22]">
                   <span className={`w-2 h-2 rounded-full ${systemHealth.database?.isConnected ? 'bg-[#287A59]' : 'bg-[#A83842]'}`} />
-                  {systemHealth.database?.isConnected ? 'MongoDB Connected' : 'Disconnected'}
+                  {systemHealth.database?.isConnected ? 'Supabase Connected' : 'Disconnected'}
                 </div>
-                <span className="text-[10px] text-[#7E6C7D] font-mono truncate block">{systemHealth.database?.name || 'whatif_movies'}</span>
+                <span className="text-[10px] text-[#7E6C7D] font-mono truncate block">{systemHealth.database?.name || 'postgres'}</span>
               </div>
 
               <div className="p-4 rounded-xl bg-[#F2F1EE] border border-[rgba(49,35,49,0.12)] space-y-1">

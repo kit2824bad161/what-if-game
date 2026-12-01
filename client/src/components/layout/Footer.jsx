@@ -127,7 +127,7 @@ export const Footer = () => {
             © {new Date().getFullYear()} WHAT IF. All rights reserved.
           </div>
           <div className="flex items-center gap-6 mt-4 sm:mt-0">
-            <span>Powered by Groq Llama 3.3 + MongoDB Atlas</span>
+            <span>Powered by Groq Llama 3.3 + Supabase PostgreSQL</span>
             <Link to="/settings" className="hover:text-[#200F22] transition-colors">Preferences</Link>
           </div>
         </div>

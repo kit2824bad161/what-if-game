@@ -92,9 +92,24 @@ export const MovieDetailPage = () => {
                 <ShieldCheck className="w-3 h-3" />
                 {movie.dataStatus === 'verified' ? 'Verified Canon' : 'Partial Canon'}
               </Badge>
-              <span className="text-xs font-mono text-[#7E6C7D]">
-                Released {movie.releaseYear} • Director {movie.director}
-              </span>
+              {movie.ottPlatform && (
+                <Badge variant="multiverse" size="sm" className="font-mono text-[10px]">
+                  Streaming on {movie.ottPlatform}
+                </Badge>
+              )}
+              {movie.releaseStatus === 'upcoming' || movie.releaseStatus === 'unreleased' ? (
+                <Badge variant="neutral" size="sm" className="font-mono text-[10px] text-[#986421] border-[#986421]/30">
+                  Upcoming ({movie.releaseYear || 'TBA'})
+                </Badge>
+              ) : movie.releaseStatus === 'unknown' ? (
+                <Badge variant="neutral" size="sm" className="font-mono text-[10px]">
+                  Release info unavailable
+                </Badge>
+              ) : (
+                <span className="text-xs font-mono text-[#7E6C7D]">
+                  Released {movie.releaseYear} • Director {movie.director}
+                </span>
+              )}
             </div>
 
             <h1 className="font-editorial text-3xl sm:text-6xl font-bold text-[#200F22] tracking-tight leading-tight">

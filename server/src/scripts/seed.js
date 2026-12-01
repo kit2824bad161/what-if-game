@@ -1,11 +1,14 @@
-import { connectDB } from '../config/db.js';
+import { connectDB, disconnectDB } from '../config/db.js';
 import { seedMovies } from '../data/seedMovies.js';
 import { ingestionPipeline } from '../services/ingestion/ingestionPipeline.js';
-import mongoose from 'mongoose';
 
 async function runSeed() {
-  console.log('[Seed] Starting WHAT IF movie database seeding...');
-  await connectDB();
+  console.log('[Seed] Starting WHAT IF Supabase movie database seeding...');
+  const client = await connectDB();
+  if (!client) {
+    console.error('[Seed] Failed to connect to Supabase. Verify SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, and that supabase/schema.sql has been executed.');
+    process.exit(1);
+  }
 
   console.log(`[Seed] Processing ${seedMovies.length} curated movie universes...`);
   const results = await ingestionPipeline.seedAllMovies(seedMovies);
@@ -17,7 +20,7 @@ async function runSeed() {
   console.log('-----------------------\n');
 
   console.log('[Seed] Seeding completed successfully!');
-  await mongoose.disconnect();
+  await disconnectDB();
   process.exit(0);
 }
 

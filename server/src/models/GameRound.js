@@ -1,44 +1,57 @@
-import mongoose from 'mongoose';
+import { requireSupabase } from '../config/db.js';
 
-const PlayerSubmissionSchema = new mongoose.Schema({
-  playerId: { type: String, required: true },
-  playerName: { type: String, required: true },
-  submissionText: { type: String, required: true },
-  submittedAt: { type: Date, default: Date.now },
-  score: { type: Number, default: 0 },
-  feedback: {
-    creativityScore: { type: Number, default: 0 },
-    canonScore: { type: Number, default: 0 },
-    consistencyScore: { type: Number, default: 0 },
-    commentary: { type: String, default: '' },
-    strongestElement: { type: String, default: '' },
-    weakestElement: { type: String, default: '' },
-  },
-}, { _id: false });
+function fromRow(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    roomCode: row.room_code,
+    roundNumber: row.round_number,
+    mode: row.mode,
+    publicScenario: row.public_scenario ?? '',
+    privateData: row.private_data ?? {},
+    submissions: row.submissions ?? [],
+    aiJudgeReport: row.ai_judge_report ?? {},
+    isRevealed: Boolean(row.is_revealed),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
 
-const GameRoundSchema = new mongoose.Schema({
-  roomCode: { type: String, required: true, index: true },
-  roundNumber: { type: Number, required: true },
-  mode: { type: String, required: true },
-  publicScenario: { type: String, default: '' },
-  // Server-side private data (never sent to guesser or competitor client)
-  privateData: {
-    secretMovieId: { type: String, default: '' },
-    secretMovieTitle: { type: String, default: '' },
-    hiddenStoryPrompt: { type: String, default: '' },
-    blocklist: [{ type: String }],
-    hintsAvailable: [{ type: String }],
-    hintsUnlocked: { type: Number, default: 0 },
-  },
-  submissions: [PlayerSubmissionSchema],
-  aiJudgeReport: {
-    winnerPlayerId: { type: String, default: '' },
-    summary: { type: String, default: '' },
-    detailedAnalysis: { type: String, default: '' },
-  },
-  isRevealed: { type: Boolean, default: false },
-}, {
-  timestamps: true,
-});
+function toRow(data) {
+  return {
+    room_code: data.roomCode,
+    round_number: data.roundNumber,
+    mode: data.mode,
+    public_scenario: data.publicScenario ?? '',
+    private_data: data.privateData ?? {},
+    submissions: Array.isArray(data.submissions) ? data.submissions : [],
+    ai_judge_report: data.aiJudgeReport ?? {},
+    is_revealed: Boolean(data.isRevealed),
+  };
+}
 
-export const GameRound = mongoose.model('GameRound', GameRoundSchema);
+export const GameRound = {
+  async create(roundData) {
+    const supabase = requireSupabase();
+    const { data, error } = await supabase
+      .from('game_rounds')
+      .insert(toRow(roundData))
+      .select()
+      .single();
+
+    if (error) throw new Error(error.message);
+    return fromRow(data);
+  },
+
+  async findByRoomCode(roomCode) {
+    const supabase = requireSupabase();
+    const { data, error } = await supabase
+      .from('game_rounds')
+      .select('*')
+      .eq('room_code', roomCode)
+      .order('round_number', { ascending: true });
+
+    if (error) throw new Error(error.message);
+    return (data || []).map(fromRow);
+  },
+};

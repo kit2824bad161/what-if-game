@@ -82,7 +82,7 @@ export const CoOpStoryPage = () => {
     });
   };
 
-  // Save collaborative timeline to MongoDB
+  // Save collaborative timeline to Supabase
   const handleSaveToDatabase = async () => {
     if (!storyState || isSaving) return;
     setIsSaving(true);

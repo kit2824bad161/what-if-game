@@ -344,11 +344,11 @@ export const AdminConsolePage = () => {
             </div>
           </div>
 
-          {/* MongoDB Status */}
+          {/* Supabase Status */}
           <div className="editorial-card bg-[#E8E6E2] p-4 rounded-xl border border-[rgba(49,35,49,0.12)] space-y-1">
             <div className="text-[10px] font-mono uppercase text-[#7E6C7D] tracking-wider flex items-center gap-1.5">
               <Database className="w-3 h-3 text-[#30152F]" />
-              MongoDB Database
+              Supabase Database
             </div>
             <div className="flex items-center gap-2">
               <span
@@ -705,7 +705,7 @@ export const AdminConsolePage = () => {
                   Knowledge Base Vector Chunk Inspector
                 </h2>
                 <p className="text-xs text-[#654D63] mt-1">
-                  Inspect raw semantic chunks and sample 128-dimensional vector representations stored in MongoDB.
+                  Inspect raw semantic chunks and sample 128-dimensional vector representations stored in Supabase.
                 </p>
               </div>
 
@@ -773,7 +773,7 @@ export const AdminConsolePage = () => {
             {loadingChunks ? (
               <div className="py-12 text-center text-xs font-mono text-[#654D63]">
                 <div className="w-6 h-6 border-2 border-[#30152F] border-t-transparent rounded-full animate-spin mx-auto mb-2" />
-                Loading vector chunks from MongoDB...
+                Loading vector chunks from Supabase...
               </div>
             ) : filteredChunks.length === 0 ? (
               <div className="p-8 text-center bg-[#F2F1EE] rounded-xl border border-[rgba(49,35,49,0.12)] text-xs text-[#654D63]">
@@ -918,7 +918,7 @@ export const AdminConsolePage = () => {
             </div>
 
             <p className="text-xs sm:text-sm text-[#654D63] leading-relaxed">
-              This action triggers a full ingestion pipeline execution. It will re-parse canon screenplay turning points, re-compute 128-dimensional vector embeddings, and re-commit all chunks to MongoDB.
+              This action triggers a full ingestion pipeline execution. It will re-parse canon screenplay turning points, re-compute 128-dimensional vector embeddings, and re-commit all chunks to Supabase.
             </p>
 
             <div className="flex items-center justify-end gap-3 pt-2 border-t border-[rgba(49,35,49,0.12)]">

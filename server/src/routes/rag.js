@@ -4,7 +4,7 @@ import { ragService } from '../services/rag/ragService.js';
 import { groqService } from '../services/groq/groqService.js';
 import { continuityChecker } from '../services/continuity/continuityChecker.js';
 import { externalMovieService } from '../services/retrieval/externalMovieService.js';
-import { isMovieUnreleased } from '../utils/movieLookup.js';
+import { isMovieUnreleased, getMovieReleaseInfo } from '../utils/movieLookup.js';
 
 const router = Router();
 
@@ -52,18 +52,13 @@ router.post('/generate-branches', async (req, res, next) => {
     // 1. Search database first
     let movie = null;
     if (movieId) {
-      movie = await Movie.findOne({ movieId }).lean();
+      movie = await Movie.findByMovieId(movieId);
     }
     if (!movie && (movieTitle || movieId)) {
-      movie = await Movie.findOne({
-        $or: [
-          { title: { $regex: new RegExp(`^${(movieTitle || movieId).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') } },
-          { aliases: { $regex: new RegExp(`^${(movieTitle || movieId).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') } },
-        ]
-      }).lean();
+      movie = await Movie.findByTitleOrAlias(movieTitle || movieId);
     }
 
-    // 2. If movie not in MongoDB, dynamically resolve from verified external source
+    // 2. If movie not in Supabase, dynamically resolve from verified external source
     if (!movie) {
       console.log(`[RAG Endpoint] Movie "${targetIdentifier}" not found in DB. Initiating dynamic retrieval...`);
       const resolveResult = await externalMovieService.resolveAndIngestMovie(targetIdentifier);
@@ -158,7 +153,7 @@ router.post('/continue-timeline', async (req, res, next) => {
       });
     }
 
-    let movie = await Movie.findOne({ movieId }).lean();
+    let movie = await Movie.findByMovieId(movieId);
     if (!movie) {
       const resolveRes = await externalMovieService.resolveAndIngestMovie(movieId);
       if (resolveRes.success) {
@@ -236,15 +231,10 @@ router.post('/exact-story', async (req, res, next) => {
     // 1. Search database first
     let movie = null;
     if (movieId) {
-      movie = await Movie.findOne({ movieId }).lean();
+      movie = await Movie.findByMovieId(movieId);
     }
     if (!movie && (movieTitle || movieId)) {
-      movie = await Movie.findOne({
-        $or: [
-          { title: { $regex: new RegExp(`^${(movieTitle || movieId).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') } },
-          { aliases: { $regex: new RegExp(`^${(movieTitle || movieId).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') } },
-        ]
-      }).lean();
+      movie = await Movie.findByTitleOrAlias(movieTitle || movieId);
     }
 
     // 2. Dynamic ingestion if not found
@@ -259,14 +249,21 @@ router.post('/exact-story', async (req, res, next) => {
       movie = resolveResult.movie;
     }
 
-    // Check if the movie has not been released yet
-    const unreleased = isMovieUnreleased(movie);
-    if (unreleased) {
-      console.log(`[RAG Endpoint] Movie "${movie.title}" is not yet released. Refusing exact story generation.`);
+    // 3. Centralized release status evaluation
+    const releaseInfo = getMovieReleaseInfo(movie);
+
+    // If movie is genuinely upcoming or unreleased, block canon storyline generation
+    if (releaseInfo.releaseStatus === 'upcoming' || releaseInfo.releaseStatus === 'unreleased') {
+      console.log(`[RAG Endpoint] Movie "${movie.title}" is unreleased/upcoming. Refusing exact story generation.`);
       return res.json({
         success: true,
         data: {
           isUnreleased: true,
+          releaseStatus: releaseInfo.releaseStatus,
+          storylineAvailable: false,
+          canonDataVerified: false,
+          plotChunksAvailable: false,
+          expectedReleaseDate: releaseInfo.expectedReleaseDate,
           movieId: movie.movieId,
           movieTitle: movie.title,
           releaseYear: movie.releaseYear,
@@ -274,7 +271,7 @@ router.post('/exact-story', async (req, res, next) => {
           posterUrl: movie.posterUrl,
           backdropUrl: movie.backdropUrl,
           languageLabel: movie.languageLabel,
-          message: `"${movie.title}" has not been released yet! Because the movie is not yet released, the exact canon story and climax cannot be generated.`,
+          message: `"${movie.title}" has not been officially released yet (${movie.releaseYear || 'Upcoming'}). Exact canon story and climax cannot be revealed for unreleased films. You can explore predictions and What-If timeline generation!`,
         },
       });
     }
@@ -284,7 +281,7 @@ router.post('/exact-story', async (req, res, next) => {
       selectedEvent = movie.canonEvents.find(e => e.eventId === selectedEventId) || null;
     }
 
-    // 3. Retrieve canon facts using RAG
+    // 4. Retrieve canon facts using RAG
     const ragQuery = whatIfQuestion && whatIfQuestion.trim()
       ? `${whatIfQuestion.trim()} ${selectedEvent ? selectedEvent.description : ''} ${movie.plotSummary?.slice(0, 200) || ''}`
       : `${movie.title} plot overview characters climax canon events`;
@@ -295,13 +292,35 @@ router.post('/exact-story', async (req, res, next) => {
       topK: 6,
     });
 
-    // 4. Generate Exact Story via Groq or fallback
+    // 5. Generate Exact Story via Groq or verified canon fallback
     const exactResult = await groqService.generateExactStory({
       movie,
       whatIfQuestion: (whatIfQuestion || '').trim(),
       selectedEvent,
       retrievedContext,
     });
+
+    if (exactResult.isUnreleased && (releaseInfo.releaseStatus === 'upcoming' || releaseInfo.releaseStatus === 'unreleased')) {
+      return res.json({
+        success: true,
+        data: {
+          isUnreleased: true,
+          releaseStatus: releaseInfo.releaseStatus,
+          storylineAvailable: false,
+          canonDataVerified: false,
+          plotChunksAvailable: false,
+          expectedReleaseDate: releaseInfo.expectedReleaseDate,
+          movieId: movie.movieId,
+          movieTitle: movie.title,
+          releaseYear: movie.releaseYear,
+          director: movie.director,
+          posterUrl: movie.posterUrl,
+          backdropUrl: movie.backdropUrl,
+          languageLabel: movie.languageLabel,
+          message: exactResult.message || `"${movie.title}" has not been released yet!`,
+        },
+      });
+    }
 
     const totalDurationMs = Date.now() - reqStart;
     console.log(`[RAG Endpoint] Exact story generated for "${movie.title}" | engine: ${exactResult.engine} | duration: ${totalDurationMs}ms`);
@@ -320,6 +339,13 @@ router.post('/exact-story', async (req, res, next) => {
         selectedEvent,
         story: exactResult.story,
         retrievedChunks: retrievedContext.chunks,
+        releaseStatus: releaseInfo.releaseStatus,
+        isReleased: releaseInfo.isReleased,
+        ottPlatform: movie.ottPlatform || releaseInfo.ottPlatform || null,
+        ottReleaseDate: movie.ottReleaseDate || releaseInfo.ottReleaseDate || null,
+        storylineAvailable: Boolean(exactResult.story),
+        canonDataVerified: movie.dataStatus === 'verified',
+        plotChunksAvailable: (retrievedContext.chunks || []).length > 0,
         engine: exactResult.engine,
         model: exactResult.model,
       },

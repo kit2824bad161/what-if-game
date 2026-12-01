@@ -1,12 +1,11 @@
 import { describe, it, after } from 'node:test';
 import assert from 'node:assert/strict';
-import mongoose from 'mongoose';
 import { embeddingService } from '../services/embeddings/embeddingService.js';
 import { detectAndSanitizeLeaks, buildMovieBlocklist } from '../utils/leakDetector.js';
 import { isCorrectGuess } from '../utils/fuzzyMatch.js';
 import { continuityChecker } from '../services/continuity/continuityChecker.js';
 import { roomManager } from '../sockets/roomManager.js';
-import { connectDB } from '../config/db.js';
+import { connectDB, disconnectDB } from '../config/db.js';
 
 describe('WHAT IF Backend Test Suite', () => {
 
@@ -124,7 +123,7 @@ describe('WHAT IF Backend Test Suite', () => {
 
   it('Readability Validator verifies simple English and rejects difficult words and leaks', async () => {
     const { validateStoryQuality } = await import('../utils/readabilityValidator.js');
-    
+
     // 1. Simple college-level story passes validation
     const goodStory = 'An ordinary young man flies into a major city for a personal trip, but he is suddenly grabbed by a corrupt police officer. The officer forces him to take a rifle and shoot a top political leader at a crowded rally to start widespread riots. When the young man refuses and gets killed, he suddenly wakes up alive on the exact same flight landing on the runway. He soon discovers that he is trapped in a repeating time loop, and the crooked officer can remember every loop too.';
     const goodClues = [
@@ -178,7 +177,7 @@ describe('WHAT IF Backend Test Suite', () => {
   });
 
   after(async () => {
-    await mongoose.disconnect();
+    await disconnectDB();
   });
 });
 

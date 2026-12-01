@@ -1,7 +1,7 @@
 # WHAT IF — The Alternate Movie Universe
 ## Production Deployment Guide
 
-This guide provides step-by-step instructions for deploying **WHAT IF — The Alternate Movie Universe** to production using **GitHub**, **Vercel** (for the React frontend), **Render / Railway** (for the persistent Node.js + Socket.IO backend), and **MongoDB Atlas** (for database storage).
+This guide provides step-by-step instructions for deploying **WHAT IF — The Alternate Movie Universe** to production using **GitHub**, **Vercel** (for the React frontend), **Render / Railway** (for the persistent Node.js + Socket.IO backend), and **Supabase** (for PostgreSQL database storage).
 
 ---
 
@@ -16,7 +16,7 @@ This guide provides step-by-step instructions for deploying **WHAT IF — The Al
        ├─── REST API Requests ────────────► [ Render / Persistent Backend ]
        │    (/api/movies, /api/rag, etc.)    └── Node.js + Express (server/)
        │                                            │
-       └─── WebSockets (Socket.IO) ────────►        ├──► [ MongoDB Atlas Cluster ]
+       └─── WebSockets (Socket.IO) ────────►        ├──► [ Supabase PostgreSQL ]
             (Real-time Multiplayer)                 │    (Canon lore, chunks, timelines)
                                                     │
                                                     └──► [ Groq Cloud API ]
@@ -29,42 +29,39 @@ This guide provides step-by-step instructions for deploying **WHAT IF — The Al
 
 ---
 
-## 2. Step 1: MongoDB Atlas Setup
+## 2. Step 1: Supabase Setup
 
-1. **Create an Atlas Cluster**:
-   - Log in to [MongoDB Atlas](https://www.mongodb.com/cloud/atlas).
-   - Create a free **M0 Sandbox** or higher cluster.
-2. **Configure Database User**:
-   - Go to **Database Access** under Security.
-   - Create a database user with username and password (e.g. `whatif_admin`).
-   - Grant `Read and write to any database` privileges.
-3. **Configure IP Whitelist**:
-   - Go to **Network Access** under Security.
-   - Click **Add IP Address**.
-   - Select **Allow Access From Anywhere** (`0.0.0.0/0`).
-   - *Note: Cloud hosting platforms use dynamic IP pools. Restricting to a single IP will cause database connection timeouts.*
-4. **Copy Connection String**:
-   - Click **Connect** on your cluster -> **Drivers** (Node.js).
-   - Copy the SRV URI:
-     ```
-     mongodb+srv://<username>:<password>@cluster0.xxxxx.mongodb.net/whatif_movies?retryWrites=true&w=majority
-     ```
+1. **Create a Supabase Project**:
+   - Log in to [Supabase](https://supabase.com/dashboard).
+   - Create a new project and wait for PostgreSQL provisioning to finish.
+2. **Apply Database Schema**:
+   - Open **SQL Editor** -> **New Query** in your Supabase Dashboard.
+   - Copy and run the contents of [`supabase/schema.sql`](file:///c:/Users/vinus/what-if%20game/supabase/schema.sql) to create the 7 tables (`movies`, `movie_chunks`, `story_timelines`, `game_rooms`, `game_rounds`, `match_results`, `ingestion_jobs`) and indexes.
+3. **Copy Project Credentials**:
+   - Go to **Project Settings** -> **API**.
+   - Copy your **Project URL** (`SUPABASE_URL`) and **service_role secret key** (`SUPABASE_SERVICE_ROLE_KEY`).
 
 ---
 
-## 3. Step 2: Seed Canon Movie Lore into MongoDB Atlas
+## 3. Step 2: Seed Canon Movie Lore into Supabase
 
-Before players can explore universes or generate alternate timelines, the 12 curated movie universes and vector embeddings must be seeded:
+Before players can explore universes or generate alternate timelines, the 13 curated movie universes and vector embeddings must be seeded:
 
 ### Option A: From Local Terminal (Recommended)
 ```bash
 cd server
-$env:MONGODB_URI="your_mongodb_atlas_connection_string"
+# Ensure SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are set in server/.env
 npm run seed
 ```
-*(On macOS/Linux use `MONGODB_URI="your_uri" npm run seed`)*
 
-### Option B: From the Web Admin Console (Post-Deployment)
+### Option B: Migrate Existing Local MongoDB Data (Optional)
+If you previously stored custom movies or timelines in local MongoDB:
+```bash
+npm --prefix server install --no-save mongodb
+npm --prefix server run migrate-mongo
+```
+
+### Option C: From the Web Admin Console (Post-Deployment)
 1. Deploy the application.
 2. Visit `https://<your-frontend>.vercel.app/admin`.
 3. Enter your configured `ADMIN_SECRET_KEY`.
@@ -89,7 +86,8 @@ npm run seed
    | :--- | :--- | :--- |
    | `NODE_ENV` | `production` | Production mode |
    | `PORT` | `10000` | Port assigned by Render |
-   | `MONGODB_URI` | `mongodb+srv://...` | Your MongoDB Atlas connection string |
+   | `SUPABASE_URL` | `https://...supabase.co` | Your Supabase Project URL |
+   | `SUPABASE_SERVICE_ROLE_KEY` | `eyJ...` | Your Supabase service_role secret key |
    | `GROQ_API_KEY` | `gsk_...` | Your Groq Cloud API key |
    | `GROQ_MODEL` | `llama-3.3-70b-versatile` | Recommended Groq LLM |
    | `CLIENT_URL` | `https://your-frontend.vercel.app` | Your Vercel frontend URL (for CORS) |
@@ -123,7 +121,7 @@ npm run seed
 If you prefer deploying the backend on Vercel alongside the frontend:
 1. In Vercel, create a second project from the same repository.
 2. Set **Root Directory** to `server`.
-3. Add backend environment variables (`MONGODB_URI`, `GROQ_API_KEY`, `CLIENT_URL`, etc.).
+3. Add backend environment variables (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GROQ_API_KEY`, `CLIENT_URL`, etc.).
 4. The backend includes [`server/vercel.json`](file:///c:/Users/vinus/what-if%20game/server/vercel.json) and [`server/api/index.js`](file:///c:/Users/vinus/what-if%20game/server/api/index.js) for serverless execution.
 5. **Limitation**: All REST API routes (`/api/movies`, `/api/health`, `/api/rag`, `/api/timelines`) will work, but **Socket.IO multiplayer requires a persistent server** and will not establish WebSocket connections on Vercel Serverless.
 
@@ -141,7 +139,7 @@ If you prefer deploying the backend on Vercel alongside the frontend:
      "database": {
        "status": "connected",
        "isConnected": true,
-       "name": "whatif_movies"
+       "name": "postgres"
      }
    }
    ```

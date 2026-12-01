@@ -12,7 +12,7 @@ export function registerCoOpStoryHandlers(io, socket, roomManager) {
       const room = roomManager.getRoom(roomCode);
       if (!room) return socket.emit('error', { message: 'Room not found.' });
 
-      const movie = await Movie.findOne({ movieId }).lean();
+      const movie = await Movie.findByMovieId(movieId);
       if (!movie) return socket.emit('error', { message: 'Movie not found.' });
 
       // 1. RAG retrieval
@@ -80,7 +80,7 @@ export function registerCoOpStoryHandlers(io, socket, roomManager) {
         return socket.emit('error', { message: 'It is not your turn to write!' });
       }
 
-      const movie = await Movie.findOne({ movieId: state.movieId }).lean();
+      const movie = await Movie.findByMovieId(state.movieId);
       const player = room.players.find(p => p.playerId === playerId);
 
       // 1. RAG retrieval for follow-up

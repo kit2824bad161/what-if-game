@@ -16,10 +16,7 @@ router.get('/', async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'guestId is required to list saved timelines.' });
     }
 
-    const timelines = await StoryTimeline.find({ guestId, isSaved: true })
-      .sort({ updatedAt: -1 })
-      .lean();
-
+    const timelines = await StoryTimeline.findSavedByGuestId(guestId);
     res.json({ success: true, data: timelines });
   } catch (err) {
     next(err);
@@ -52,13 +49,13 @@ router.post('/', async (req, res, next) => {
       });
     }
 
-    const movie = await Movie.findOne({ movieId }).lean();
+    const movie = await Movie.findByMovieId(movieId);
     const movieTitle = movie?.title || 'Unknown Film';
     const posterUrl = movie?.posterUrl || '';
 
     const timelineId = `tl_${uuidv4().slice(0, 10)}`;
 
-    const newTimeline = new StoryTimeline({
+    const newTimeline = await StoryTimeline.create({
       timelineId,
       guestId,
       movieId,
@@ -74,12 +71,10 @@ router.post('/', async (req, res, next) => {
       mode,
     });
 
-    await newTimeline.save();
-
     res.status(201).json({
       success: true,
       data: newTimeline,
-      message: 'Alternate universe timeline saved to MongoDB successfully.',
+      message: 'Alternate universe timeline saved to Supabase successfully.',
     });
   } catch (err) {
     next(err);
@@ -91,7 +86,7 @@ router.post('/', async (req, res, next) => {
  */
 router.get('/:timelineId', async (req, res, next) => {
   try {
-    const timeline = await StoryTimeline.findOne({ timelineId: req.params.timelineId }).lean();
+    const timeline = await StoryTimeline.findByTimelineId(req.params.timelineId);
     if (!timeline) {
       return res.status(404).json({ success: false, message: `Timeline ${req.params.timelineId} not found.` });
     }
@@ -108,17 +103,16 @@ router.get('/:timelineId', async (req, res, next) => {
 router.put('/:timelineId', async (req, res, next) => {
   try {
     const { customTitle, isSaved, activeBranchId } = req.body;
-    const timeline = await StoryTimeline.findOne({ timelineId: req.params.timelineId });
+    const updates = {};
 
+    if (customTitle !== undefined) updates.customTitle = customTitle.trim();
+    if (isSaved !== undefined) updates.isSaved = isSaved;
+    if (activeBranchId !== undefined) updates.activeBranchId = activeBranchId;
+
+    const timeline = await StoryTimeline.updateByTimelineId(req.params.timelineId, updates);
     if (!timeline) {
       return res.status(404).json({ success: false, message: 'Timeline not found.' });
     }
-
-    if (customTitle !== undefined) timeline.customTitle = customTitle.trim();
-    if (isSaved !== undefined) timeline.isSaved = isSaved;
-    if (activeBranchId !== undefined) timeline.activeBranchId = activeBranchId;
-
-    await timeline.save();
 
     res.json({ success: true, data: timeline, message: 'Timeline updated successfully.' });
   } catch (err) {
@@ -137,19 +131,10 @@ router.post('/:timelineId/turn', async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Valid turn data is required.' });
     }
 
-    const timeline = await StoryTimeline.findOne({ timelineId: req.params.timelineId });
+    const timeline = await StoryTimeline.appendTurn(req.params.timelineId, turn);
     if (!timeline) {
       return res.status(404).json({ success: false, message: 'Timeline not found.' });
     }
-
-    timeline.turns.push({
-      ...turn,
-      turnNumber: timeline.turns.length + 1,
-      createdAt: new Date(),
-    });
-
-    timeline.currentSummary = turn.narrativeText.slice(0, 300);
-    await timeline.save();
 
     res.json({ success: true, data: timeline });
   } catch (err) {
@@ -162,7 +147,7 @@ router.post('/:timelineId/turn', async (req, res, next) => {
  */
 router.delete('/:timelineId', async (req, res, next) => {
   try {
-    const result = await StoryTimeline.deleteOne({ timelineId: req.params.timelineId });
+    const result = await StoryTimeline.deleteByTimelineId(req.params.timelineId);
     if (result.deletedCount === 0) {
       return res.status(404).json({ success: false, message: 'Timeline not found.' });
     }

@@ -28,7 +28,7 @@ app.use(express.urlencoded({ extended: true, limit: '5mb' }));
 // Global Rate Limiting (90 requests per minute per IP)
 app.use(rateLimiter({ windowMs: 60000, maxRequests: 90 }));
 
-// Database connection middleware: ensures MongoDB connection is established / reused
+// Database connection middleware: ensures Supabase client is initialized and verified
 // across both serverless invocations (Vercel) and long-running container processes
 app.use(async (req, res, next) => {
   try {

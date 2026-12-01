@@ -1,38 +1,63 @@
-import mongoose from 'mongoose';
+import { requireSupabase } from '../config/db.js';
 
-const PlayerSchema = new mongoose.Schema({
-  playerId: { type: String, required: true },
-  name: { type: String, required: true },
-  socketId: { type: String, default: '' },
-  isHost: { type: Boolean, default: false },
-  isReady: { type: Boolean, default: false },
-  score: { type: Number, default: 0 },
-  connected: { type: Boolean, default: true },
-}, { _id: false });
+function fromRow(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    roomCode: row.room_code,
+    mode: row.mode,
+    status: row.status,
+    hostId: row.host_id,
+    players: row.players ?? [],
+    maxPlayers: row.max_players ?? 2,
+    currentRoundNumber: row.current_round_number ?? 1,
+    totalRounds: row.total_rounds ?? 3,
+    selectedMovieId: row.selected_movie_id ?? '',
+    roomState: row.room_state ?? {},
+    lastActive: row.last_active,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
 
-const GameRoomSchema = new mongoose.Schema({
-  roomCode: { type: String, required: true, unique: true, index: true },
-  mode: {
-    type: String,
-    enum: ['movieGuess', 'coOpStory', 'storyBattle'],
-    required: true,
+function toRow(data) {
+  return {
+    room_code: data.roomCode,
+    mode: data.mode,
+    status: data.status ?? 'lobby',
+    host_id: data.hostId,
+    players: Array.isArray(data.players) ? data.players : [],
+    max_players: data.maxPlayers ?? 2,
+    current_round_number: data.currentRoundNumber ?? 1,
+    total_rounds: data.totalRounds ?? 3,
+    selected_movie_id: data.selectedMovieId ?? '',
+    room_state: data.roomState ?? {},
+    last_active: data.lastActive ? new Date(data.lastActive).toISOString() : new Date().toISOString(),
+  };
+}
+
+export const GameRoom = {
+  async create(roomData) {
+    const supabase = requireSupabase();
+    const { data, error } = await supabase
+      .from('game_rooms')
+      .upsert(toRow(roomData), { onConflict: 'room_code' })
+      .select()
+      .single();
+
+    if (error) throw new Error(error.message);
+    return fromRow(data);
   },
-  status: {
-    type: String,
-    enum: ['lobby', 'in_progress', 'round_complete', 'game_over'],
-    default: 'lobby',
-    index: true,
-  },
-  hostId: { type: String, required: true },
-  players: [PlayerSchema],
-  maxPlayers: { type: Number, default: 2 },
-  currentRoundNumber: { type: Number, default: 1 },
-  totalRounds: { type: Number, default: 3 },
-  selectedMovieId: { type: String, default: '' },
-  roomState: { type: mongoose.Schema.Types.Mixed, default: {} },
-  lastActive: { type: Date, default: Date.now },
-}, {
-  timestamps: true,
-});
 
-export const GameRoom = mongoose.model('GameRoom', GameRoomSchema);
+  async findByRoomCode(roomCode) {
+    const supabase = requireSupabase();
+    const { data, error } = await supabase
+      .from('game_rooms')
+      .select('*')
+      .eq('room_code', roomCode)
+      .maybeSingle();
+
+    if (error) throw new Error(error.message);
+    return fromRow(data);
+  },
+};

@@ -12,7 +12,7 @@ export function registerStoryBattleHandlers(io, socket, roomManager) {
       const room = roomManager.getRoom(roomCode);
       if (!room) return socket.emit('error', { message: 'Room not found.' });
 
-      const movie = await Movie.findOne({ movieId }).lean();
+      const movie = await Movie.findByMovieId(movieId);
       if (!movie) return socket.emit('error', { message: 'Movie not found.' });
 
       // Retrieve canon context for the battle
@@ -134,9 +134,9 @@ async function resolveBattle(io, roomCode, room, state) {
 
     const winnerObj = room.players.find(p => p.playerId === judgeResult.winnerPlayerId);
 
-    // Save match result to MongoDB
+    // Save match result to Supabase
     try {
-      const matchResult = new MatchResult({
+      await MatchResult.create({
         roomCode,
         mode: 'storyBattle',
         players: room.players.map(p => ({ playerId: p.playerId, name: p.name, score: p.score })),
@@ -151,7 +151,6 @@ async function resolveBattle(io, roomCode, room, state) {
         }],
         aiSummary: judgeResult.verdictSummary,
       });
-      await matchResult.save();
     } catch (saveErr) {
       console.warn('[StoryBattle] MatchResult save deferred:', saveErr.message);
     }

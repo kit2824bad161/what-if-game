@@ -28,10 +28,16 @@ export const ExactStoryCard = ({
 
   if (!data) return null;
 
-  // UNRELEASED MOVIE ALERT CARD
-  if (data.isUnreleased || data.story?.isUnreleased) {
+  // 1. GENUINE UNRELEASED / UPCOMING MOVIE ALERT CARD
+  const isTrulyUnreleased = (data.isUnreleased || data.story?.isUnreleased) &&
+    data.releaseStatus !== 'released' &&
+    data.releaseStatus !== 'unknown' &&
+    !data.isReleased &&
+    !data.ottPlatform;
+
+  if (isTrulyUnreleased) {
     const title = data.movieTitle || data.story?.movieTitle || 'This movie';
-    const year = data.releaseYear || data.story?.releaseYear || 'Upcoming';
+    const year = data.releaseYear || data.story?.releaseYear || data.expectedReleaseDate || 'Upcoming';
 
     return (
       <div className="editorial-card bg-[#E8E6E2] rounded-2xl p-6 sm:p-10 border-2 border-[#986421]/30 shadow-md space-y-6 animate-fadeIn">
@@ -112,6 +118,132 @@ export const ExactStoryCard = ({
     );
   }
 
+  // 2. RELEASED MOVIE WITH STORYLINE INDEXING IN PROGRESS
+  if (!data.story && (data.releaseStatus === 'released' || data.isReleased || data.ottPlatform)) {
+    const title = data.movieTitle || 'This movie';
+    const year = data.releaseYear || '';
+    const ott = data.ottPlatform;
+
+    return (
+      <div className="editorial-card bg-[#E8E6E2] rounded-2xl p-6 sm:p-10 border border-[#287A59]/30 shadow-md space-y-6 animate-fadeIn">
+        <div className="flex flex-wrap items-center gap-2 pb-4 border-b border-[rgba(49,35,49,0.12)]">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono font-bold uppercase tracking-wider bg-[#287A59]/15 text-[#287A59] border border-[#287A59]/30">
+            <CheckCircle2 className="w-3.5 h-3.5" /> Officially Released
+          </span>
+          {ott && (
+            <Badge variant="multiverse" size="sm" className="font-mono text-[10px]">
+              Streaming on {ott}
+            </Badge>
+          )}
+          {year && (
+            <Badge variant="neutral" size="sm" className="font-mono text-[10px]">
+              Release Year: {year}
+            </Badge>
+          )}
+          <Badge variant="neutral" size="sm" className="font-mono text-[10px]">
+            {data.languageLabel || 'Cinema'}
+          </Badge>
+        </div>
+
+        <div className="flex flex-col sm:flex-row items-start gap-5">
+          <div className="w-14 h-14 rounded-2xl bg-[#287A59]/15 border border-[#287A59]/30 flex items-center justify-center shrink-0 text-[#287A59] shadow-sm">
+            <BookOpen className="w-7 h-7" />
+          </div>
+
+          <div className="space-y-4 flex-1">
+            <div>
+              <h2 className="font-editorial text-3xl sm:text-4xl font-bold text-[#200F22] leading-tight">
+                {title}
+              </h2>
+              <p className="text-xs sm:text-sm text-[#7E6C7D] font-mono mt-1">
+                Status: <span className="font-semibold text-[#287A59]">Released {ott ? `(Streaming on ${ott})` : ''}</span> • Screenplay Indexing in Progress
+              </p>
+            </div>
+
+            <div className="p-5 rounded-xl bg-[#F2F1EE] border border-[rgba(49,35,49,0.14)] text-sm sm:text-base text-[#200F22] space-y-2 leading-relaxed">
+              <p className="font-semibold text-[#287A59] flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4" /> Storyline Being Compiled
+              </p>
+              <p>
+                {data.message || `"${title}" is an officially released film. Verified act-by-act canon storyline and screenplay chunks are currently being indexed into the knowledge graph.`}
+              </p>
+              <p className="text-xs text-[#654D63] font-normal pt-1 border-t border-[rgba(49,35,49,0.08)]">
+                You can immediately forge alternate What-If storylines, test diverging choices, or build fan branches!
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="pt-6 border-t border-[rgba(49,35,49,0.12)] flex flex-col sm:flex-row items-center justify-between gap-4">
+          <span className="text-xs text-[#7E6C7D] font-mono">
+            Full What-If Multiverse Engine Ready
+          </span>
+
+          {onForgeWhatIf && (
+            <Button
+              type="button"
+              variant="primary"
+              size="md"
+              icon={GitBranch}
+              onClick={onForgeWhatIf}
+              className="w-full sm:w-auto uppercase tracking-wider text-xs px-6 py-3 font-semibold shadow-md shadow-[#30152F]/10"
+            >
+              Forge Alternate Timeline →
+            </Button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // 3. UNKNOWN RELEASE STATUS NOTICE CARD
+  if (!data.story && data.releaseStatus === 'unknown') {
+    const title = data.movieTitle || 'This movie';
+
+    return (
+      <div className="editorial-card bg-[#E8E6E2] rounded-2xl p-6 sm:p-10 border border-[rgba(49,35,49,0.2)] shadow-md space-y-6 animate-fadeIn">
+        <div className="flex flex-wrap items-center gap-2 pb-4 border-b border-[rgba(49,35,49,0.12)]">
+          <Badge variant="neutral" size="sm" className="font-mono text-[10px]">
+            <HelpCircle className="w-3.5 h-3.5" /> Release Information Unavailable
+          </Badge>
+          <Badge variant="neutral" size="sm" className="font-mono text-[10px]">
+            {data.languageLabel || 'Cinema'}
+          </Badge>
+        </div>
+
+        <div className="space-y-4">
+          <h2 className="font-editorial text-3xl sm:text-4xl font-bold text-[#200F22] leading-tight">
+            {title}
+          </h2>
+          <div className="p-5 rounded-xl bg-[#F2F1EE] border border-[rgba(49,35,49,0.14)] text-sm sm:text-base text-[#200F22] space-y-2 leading-relaxed">
+            <p>
+              Release date information is currently unavailable or unverified for this title. Verified movie information is being compiled.
+            </p>
+          </div>
+        </div>
+
+        <div className="pt-6 border-t border-[rgba(49,35,49,0.12)] flex flex-col sm:flex-row items-center justify-between gap-4">
+          <span className="text-xs text-[#7E6C7D] font-mono">
+            Explore alternate scenarios anytime
+          </span>
+
+          {onForgeWhatIf && (
+            <Button
+              type="button"
+              variant="primary"
+              size="md"
+              icon={GitBranch}
+              onClick={onForgeWhatIf}
+              className="w-full sm:w-auto uppercase tracking-wider text-xs px-6 py-3 font-semibold"
+            >
+              Forge Alternate Timeline →
+            </Button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   if (!data.story) return null;
 
   const { story, retrievedChunks, engine, model, movieTitle, releaseYear, director, languageLabel, whatIfQuestion } = data;
@@ -138,6 +270,11 @@ export const ExactStoryCard = ({
             <Badge variant="canon" size="sm" className="font-mono uppercase text-[10px] tracking-wider">
               <ShieldCheck className="w-3.5 h-3.5 text-[#287A59]" /> 100% Verified Canon Continuity
             </Badge>
+            {(data.ottPlatform || story.ottPlatform) && (
+              <Badge variant="multiverse" size="sm" className="font-mono text-[10px]">
+                Streaming on {data.ottPlatform || story.ottPlatform}
+              </Badge>
+            )}
             <Badge variant="neutral" size="sm" className="font-mono text-[10px]">
               <Clapperboard className="w-3 h-3 text-[#30152F]" />
               {story.languageLabel || languageLabel || 'Cinema'} • {story.releaseYear || releaseYear}

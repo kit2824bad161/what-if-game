@@ -2,7 +2,7 @@ import Groq from 'groq-sdk';
 import { config } from '../../config/env.js';
 import { continuityChecker } from '../continuity/continuityChecker.js';
 import { validateStoryQuality } from '../../utils/readabilityValidator.js';
-import { isMovieUnreleased } from '../../utils/movieLookup.js';
+import { isMovieUnreleased, getMovieReleaseInfo } from '../../utils/movieLookup.js';
 
 export class GroqService {
   constructor() {
@@ -308,10 +308,13 @@ Generate the next sequential turn in this universe. Output valid JSON:
    * Explain the exact, authentic movie story in simple, human-understandable English
    */
   async generateExactStory({ movie, whatIfQuestion = '', selectedEvent = null, retrievedContext }) {
-    if (isMovieUnreleased(movie)) {
+    const releaseInfo = getMovieReleaseInfo(movie);
+    if (releaseInfo.releaseStatus === 'upcoming' || releaseInfo.releaseStatus === 'unreleased') {
       return {
         story: null,
         isUnreleased: true,
+        releaseStatus: releaseInfo.releaseStatus,
+        expectedReleaseDate: releaseInfo.expectedReleaseDate,
         message: `"${movie.title}" has not been released yet! Because this movie is not yet released, the exact canon story and climax cannot be revealed or generated.`,
         engine: 'canon-guard',
       };
@@ -320,6 +323,8 @@ Generate the next sequential turn in this universe. Output valid JSON:
     if (!this.isLive()) {
       return this._generateSimulatedExactStory(movie, whatIfQuestion, selectedEvent, retrievedContext);
     }
+
+    const isOfficiallyReleased = releaseInfo.releaseStatus === 'released' || movie.isReleased === true || Boolean(movie.ottPlatform);
 
     const prompt = `
 You are an expert movie storyteller and film fan.
@@ -330,7 +335,9 @@ ${selectedEvent ? `Targeted original canon turning point: "${selectedEvent.title
 VERIFIED CANON FACTS RETRIEVED VIA RAG FROM DATABASE:
 ${retrievedContext.formattedContext}
 
-CRITICAL UNRELEASED CHECK:
+${isOfficiallyReleased ? `CONFIRMED RELEASE STATUS:
+This movie "${movie.title}" is OFFICIALLY RELEASED in reality (theatrical/streaming${movie.ottPlatform ? ` on ${movie.ottPlatform}` : ''}).
+Under NO CIRCUMSTANCES should you output "isUnreleased: true". The movie is out and its story is public knowledge.` : `CRITICAL UNRELEASED CHECK:
 If "${movie.title}" has NOT been released yet (upcoming, in production, future release year), DO NOT make up an exact plot, ending, or fake canon events!
 Instead, output JSON:
 {
@@ -338,7 +345,7 @@ Instead, output JSON:
   "movieTitle": "${movie.title}",
   "releaseYear": ${movie.releaseYear},
   "message": "This film has not been released yet, so the exact canon story is not available."
-}
+}`}
 
 MANDATORY HUMAN-READABLE ENGLISH STYLE:
 1. Write in clear, simple, natural, everyday English that any regular human can easily read and understand.
@@ -406,13 +413,18 @@ Output strictly valid JSON adhering to this schema:
 
       if (result && result.data) {
         if (result.data.isUnreleased) {
-          return {
-            story: null,
-            isUnreleased: true,
-            message: result.data.message || `"${movie.title}" has not been released yet! Because this movie is not yet released, the exact canon story and climax cannot be revealed or generated.`,
-            engine: 'groq-live',
-            model: result.model,
-          };
+          if (!isOfficiallyReleased && (releaseInfo.releaseStatus === 'upcoming' || releaseInfo.releaseStatus === 'unreleased')) {
+            return {
+              story: null,
+              isUnreleased: true,
+              releaseStatus: releaseInfo.releaseStatus,
+              message: result.data.message || `"${movie.title}" has not been released yet! Because this movie is not yet released, the exact canon story and climax cannot be revealed or generated.`,
+              engine: 'groq-live',
+              model: result.model,
+            };
+          }
+          console.warn(`[GroqService] Groq claimed isUnreleased for released movie "${movie.title}". Bypassing false hallucination and using canon fallback.`);
+          return this._generateSimulatedExactStory(movie, whatIfQuestion, selectedEvent, retrievedContext);
         }
 
         if (result.data.acts && result.data.quickSummary) {

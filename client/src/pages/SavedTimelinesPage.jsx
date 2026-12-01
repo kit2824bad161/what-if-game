@@ -150,7 +150,7 @@ export const SavedTimelinesPage = () => {
 
   return (
     <div className="w-full page-container py-10 sm:py-12 relative flex flex-col space-y-8">
-      
+
       {/* Subtle Vertical Grid Lines Overlay */}
       <div
         className="absolute inset-0 pointer-events-none opacity-40 -z-0"
@@ -170,7 +170,7 @@ export const SavedTimelinesPage = () => {
           </span>
           <div className="flex items-center gap-4">
             <span className="hidden sm:inline text-[#7E6C7D]">
-              STORAGE: MONGODB CLUSTER
+              STORAGE: SUPABASE POSTGRES
             </span>
             <Link
               to="/settings"
@@ -192,7 +192,7 @@ export const SavedTimelinesPage = () => {
               Saved Universes
             </h1>
             <p className="text-sm sm:text-base text-[#654D63] leading-relaxed">
-              Revisit, continue, and curate your branched realities. Every saved timeline is durably stored in MongoDB with verified canon references, character state shifts, and multi-turn narratives.
+              Revisit, continue, and curate your branched realities. Every saved timeline is durably stored in Supabase with verified canon references, character state shifts, and multi-turn narratives.
             </p>
           </div>
 
@@ -218,11 +218,10 @@ export const SavedTimelinesPage = () => {
         {/* Toast Notification Banner */}
         {toast && (
           <div
-            className={`p-4 rounded-xl text-xs font-mono flex items-center justify-between transition-all animate-fadeIn ${
-              toast.type === 'error'
-                ? 'bg-[#A83842]/10 border border-[#A83842]/30 text-[#A83842]'
-                : 'bg-[#287A59]/10 border border-[#287A59]/30 text-[#287A59]'
-            }`}
+            className={`p-4 rounded-xl text-xs font-mono flex items-center justify-between transition-all animate-fadeIn ${toast.type === 'error'
+              ? 'bg-[#A83842]/10 border border-[#A83842]/30 text-[#A83842]'
+              : 'bg-[#287A59]/10 border border-[#287A59]/30 text-[#287A59]'
+              }`}
           >
             <span className="flex items-center gap-2">
               <Check className="w-4 h-4" />
@@ -277,33 +276,30 @@ export const SavedTimelinesPage = () => {
             <div className="flex items-center gap-2 overflow-x-auto pb-1 md:pb-0">
               <button
                 onClick={() => setActiveFilter('all')}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold tracking-wider uppercase transition-all whitespace-nowrap ${
-                  activeFilter === 'all'
-                    ? 'bg-[#30152F] text-[#F2F1EE] shadow-sm'
-                    : 'bg-[#F2F1EE] text-[#654D63] hover:text-[#200F22] border border-[rgba(49,35,49,0.12)]'
-                }`}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold tracking-wider uppercase transition-all whitespace-nowrap ${activeFilter === 'all'
+                  ? 'bg-[#30152F] text-[#F2F1EE] shadow-sm'
+                  : 'bg-[#F2F1EE] text-[#654D63] hover:text-[#200F22] border border-[rgba(49,35,49,0.12)]'
+                  }`}
               >
                 All Universes ({timelines.length})
               </button>
 
               <button
                 onClick={() => setActiveFilter('solo')}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold tracking-wider uppercase transition-all whitespace-nowrap ${
-                  activeFilter === 'solo'
-                    ? 'bg-[#30152F] text-[#F2F1EE] shadow-sm'
-                    : 'bg-[#F2F1EE] text-[#654D63] hover:text-[#200F22] border border-[rgba(49,35,49,0.12)]'
-                }`}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold tracking-wider uppercase transition-all whitespace-nowrap ${activeFilter === 'solo'
+                  ? 'bg-[#30152F] text-[#F2F1EE] shadow-sm'
+                  : 'bg-[#F2F1EE] text-[#654D63] hover:text-[#200F22] border border-[rgba(49,35,49,0.12)]'
+                  }`}
               >
                 Solo Realities ({soloCount})
               </button>
 
               <button
                 onClick={() => setActiveFilter('coop')}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold tracking-wider uppercase transition-all whitespace-nowrap ${
-                  activeFilter === 'coop'
-                    ? 'bg-[#30152F] text-[#F2F1EE] shadow-sm'
-                    : 'bg-[#F2F1EE] text-[#654D63] hover:text-[#200F22] border border-[rgba(49,35,49,0.12)]'
-                }`}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold tracking-wider uppercase transition-all whitespace-nowrap ${activeFilter === 'coop'
+                  ? 'bg-[#30152F] text-[#F2F1EE] shadow-sm'
+                  : 'bg-[#F2F1EE] text-[#654D63] hover:text-[#200F22] border border-[rgba(49,35,49,0.12)]'
+                  }`}
               >
                 Co-op Multiverse ({coopCount})
               </button>
@@ -393,10 +389,10 @@ export const SavedTimelinesPage = () => {
               const poster = timeline.posterUrl || fallbackPoster;
               const createdDate = timeline.createdAt
                 ? new Date(timeline.createdAt).toLocaleDateString('en-US', {
-                    month: 'short',
-                    day: 'numeric',
-                    year: 'numeric',
-                  })
+                  month: 'short',
+                  day: 'numeric',
+                  year: 'numeric',
+                })
                 : 'Archived';
               const chapterCount = timeline.turns?.length || 1;
 
@@ -406,7 +402,7 @@ export const SavedTimelinesPage = () => {
                   className="editorial-card bg-[#E8E6E2] rounded-2xl p-6 border border-[rgba(49,35,49,0.12)] hover:border-[rgba(49,35,49,0.3)] hover:shadow-editorial transition-all duration-300 flex flex-col justify-between group shadow-sm"
                 >
                   <div className="space-y-4">
-                    
+
                     {/* Top Poster + Badges + Actions Strip */}
                     <div className="flex items-start gap-4">
                       {/* Movie Poster Artwork */}
@@ -574,7 +570,7 @@ export const SavedTimelinesPage = () => {
             </div>
 
             <p className="text-xs sm:text-sm text-[#654D63] leading-relaxed">
-              Are you sure you want to permanently delete <strong className="text-[#200F22]">"{deleteModal.title}"</strong> from your saved multiverse in MongoDB? All chapter continuations, character states, and canon records will be lost.
+              Are you sure you want to permanently delete <strong className="text-[#200F22]">"{deleteModal.title}"</strong> from your saved multiverse in Supabase? All chapter continuations, character states, and canon records will be lost.
             </p>
 
             <div className="flex items-center justify-end gap-3 pt-2 border-t border-[rgba(49,35,49,0.12)]">

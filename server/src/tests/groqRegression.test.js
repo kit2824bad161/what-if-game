@@ -1,17 +1,16 @@
 import { describe, it, after } from 'node:test';
 import assert from 'node:assert/strict';
-import mongoose from 'mongoose';
 import Groq from 'groq-sdk';
 import { config, getIntegrationStatus } from '../config/env.js';
 import { groqService, GroqService } from '../services/groq/groqService.js';
 import { ragService } from '../services/rag/ragService.js';
 import { Movie } from '../models/Movie.js';
-import { connectDB } from '../config/db.js';
+import { connectDB, disconnectDB } from '../config/db.js';
 
 describe('Live Groq API & What-If RAG Regression Suite', () => {
 
   after(async () => {
-    await mongoose.disconnect();
+    await disconnectDB();
   });
 
   it('Verifies Groq configuration is valid and live without exposing key', () => {
@@ -22,10 +21,10 @@ describe('Live Groq API & What-If RAG Regression Suite', () => {
     assert.ok(!JSON.stringify(status).includes(config.groq.apiKey), 'Status must never expose API key value');
   });
 
-  it('Retrieves movie chunks from MongoDB and constructs grounded RAG context', async () => {
+  it('Retrieves movie chunks from Supabase and constructs grounded RAG context', async () => {
     await connectDB();
-    const movie = await Movie.findOne({ movieId: 'vikram-2022' }).lean();
-    assert.ok(movie, 'Seed movie Vikram must exist in MongoDB');
+    const movie = await Movie.findByMovieId('vikram-2022');
+    assert.ok(movie, 'Seed movie Vikram must exist in Supabase');
 
     const query = 'What if Amar arrested Vikram at the clinic?';
     const result = await ragService.retrieveContext({
@@ -41,7 +40,7 @@ describe('Live Groq API & What-If RAG Regression Suite', () => {
 
   it('Executes live Groq request and returns verified alternate branches', async () => {
     await connectDB();
-    const movie = await Movie.findOne({ movieId: 'vikram-2022' }).lean();
+    const movie = await Movie.findByMovieId('vikram-2022');
     const whatIfQuestion = 'What if Amar joined Vikram before the warehouse raid?';
 
     const retrievedContext = await ragService.retrieveContext({
@@ -132,7 +131,7 @@ describe('Live Groq API & What-If RAG Regression Suite', () => {
 
   it('Generates exact movie story with 3 acts, reality check, and character fates in simple English', async () => {
     await connectDB();
-    const movie = await Movie.findOne({ movieId: 'vikram-2022' }).lean();
+    const movie = await Movie.findByMovieId('vikram-2022');
     assert.ok(movie, 'Movie Vikram must exist');
 
     const whatIfQuestion = 'What if Karnan was captured alive instead of faking his execution?';

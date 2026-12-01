@@ -3,6 +3,7 @@ import { MovieChunk } from '../../models/MovieChunk.js';
 import { ingestionPipeline } from '../ingestion/ingestionPipeline.js';
 import { config } from '../../config/env.js';
 import { groqService } from '../groq/groqService.js';
+import { releaseStatusService } from '../release/releaseStatusService.js';
 
 /**
  * Service for dynamically retrieving, verifying, structuring, and indexing
@@ -297,8 +298,14 @@ export class ExternalMovieService {
         ? summaryData.extract.slice(0, 400)
         : plotText.slice(0, 300) + '...';
 
-      const currentYear = new Date().getFullYear();
-      const isUnreleased = /upcoming|scheduled to be released|yet to be released|not yet released|in production|in development|post-production|principal photography|release date tba/i.test(combinedInfo) || (year > currentYear);
+      // Centralized release status evaluation taking into account theatrical, OTT, and verified lore
+      const releaseEval = releaseStatusService.getReleaseStatus({
+        title: cleanTitle,
+        releaseYear: year,
+        overview,
+        plotSummary: plotText,
+        sourceAttribution: { sources: [pageTitle] },
+      });
 
       return {
         isVerifiedFilm: true,
@@ -306,8 +313,13 @@ export class ExternalMovieService {
         title: cleanTitle,
         originalTitle: cleanTitle,
         releaseYear: year,
-        isReleased: !isUnreleased,
-        releaseStatus: isUnreleased ? 'upcoming' : 'released',
+        releaseDate: releaseEval.releaseDate,
+        isReleased: releaseEval.isReleased !== false,
+        releaseStatus: releaseEval.releaseStatus,
+        ottPlatform: releaseEval.ottPlatform,
+        storylineAvailable: releaseEval.storylineAvailable,
+        canonDataVerified: releaseEval.canonDataVerified,
+        plotChunksAvailable: releaseEval.plotChunksAvailable,
         director,
         language,
         languageLabel,
@@ -408,8 +420,13 @@ CRITICAL INSTRUCTIONS:
             plotSummary: structured.plotSummary || plotText,
             posterUrl,
             backdropUrl: posterUrl,
-            isReleased: rawLore.isReleased !== undefined ? rawLore.isReleased : (releaseYear <= new Date().getFullYear()),
-            releaseStatus: rawLore.releaseStatus || (releaseYear > new Date().getFullYear() ? 'upcoming' : 'released'),
+            isReleased: rawLore.isReleased !== undefined ? rawLore.isReleased : (rawLore.releaseStatus === 'released'),
+            releaseStatus: rawLore.releaseStatus || 'released',
+            releaseDate: rawLore.releaseDate || '',
+            ottPlatform: rawLore.ottPlatform || '',
+            storylineAvailable: rawLore.storylineAvailable !== undefined ? rawLore.storylineAvailable : true,
+            canonDataVerified: true,
+            plotChunksAvailable: true,
             characters: (structured.characters || []).map((c) => ({
               name: c.name || 'Key Character',
               actor: c.actor || '',
@@ -577,8 +594,13 @@ CRITICAL INSTRUCTIONS:
       plotSummary: cleanPlotSummary,
       posterUrl,
       backdropUrl: posterUrl,
-      isReleased: rawLore.isReleased !== undefined ? rawLore.isReleased : (releaseYear <= new Date().getFullYear()),
-      releaseStatus: rawLore.releaseStatus || (releaseYear > new Date().getFullYear() ? 'upcoming' : 'released'),
+      isReleased: rawLore.isReleased !== undefined ? rawLore.isReleased : (rawLore.releaseStatus === 'released'),
+      releaseStatus: rawLore.releaseStatus || 'released',
+      releaseDate: rawLore.releaseDate || '',
+      ottPlatform: rawLore.ottPlatform || '',
+      storylineAvailable: rawLore.storylineAvailable !== undefined ? rawLore.storylineAvailable : true,
+      canonDataVerified: true,
+      plotChunksAvailable: true,
       characters: parsedCharacters,
       canonEvents,
       worldRules: [
@@ -595,7 +617,7 @@ CRITICAL INSTRUCTIONS:
   }
 
   /**
-   * Main entry point: Search MongoDB first; if missing, retrieve externally, verify, index, and return
+   * Main entry point: Search Supabase first; if missing, retrieve externally, verify, index, and return
    */
   async resolveAndIngestMovie(query, options = {}) {
     const raw = (query || '').trim();
@@ -609,26 +631,20 @@ CRITICAL INSTRUCTIONS:
     const startTime = Date.now();
     const cleanQ = cleanBaseTitle(raw);
 
-    // 1. Check MongoDB for existing movie
+    // 1. Check Supabase for existing movie
     // Try exact movieId, exact title, alias match, or clean title
-    let movie = await Movie.findOne({
-      $or: [
-        { movieId: raw.toLowerCase() },
-        { title: { $regex: new RegExp(`^${raw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') } },
-        { aliases: { $regex: new RegExp(`^${raw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') } },
-      ],
-    }).lean();
+    let movie = await Movie.findByTitleOrAlias(raw);
 
     if (!movie) {
-      // Try substring match on existing movies
-      const allMovies = await Movie.find({}, 'movieId title aliases releaseYear chunkCount languageLabel').lean();
+      // Try normalized title/alias match across existing movies
+      const allMovies = await Movie.findAllSummaries();
       for (const m of allMovies) {
         if (cleanBaseTitle(m.title) === cleanQ) {
-          movie = m;
+          movie = await Movie.findByMovieId(m.movieId);
           break;
         }
         if (m.aliases && m.aliases.some(a => cleanBaseTitle(a) === cleanQ)) {
-          movie = m;
+          movie = await Movie.findByMovieId(m.movieId);
           break;
         }
       }
@@ -636,9 +652,9 @@ CRITICAL INSTRUCTIONS:
 
     if (movie) {
       // Verify chunks exist
-      const chunkCount = await MovieChunk.countDocuments({ movieId: movie.movieId });
+      const chunkCount = await MovieChunk.countByMovieId(movie.movieId);
       if (chunkCount > 0) {
-        console.log(`[ExternalMovieService] Reusing existing movie "${movie.title}" (${movie.movieId}) from MongoDB with ${chunkCount} chunks (${Date.now() - startTime}ms)`);
+        console.log(`[ExternalMovieService] Reusing existing movie "${movie.title}" (${movie.movieId}) from Supabase with ${chunkCount} chunks (${Date.now() - startTime}ms)`);
         return {
           success: true,
           movie,
@@ -649,8 +665,8 @@ CRITICAL INSTRUCTIONS:
       } else {
         // Re-index existing movie document
         console.log(`[ExternalMovieService] Re-indexing chunks for existing movie "${movie.title}" (${movie.movieId})...`);
-        const fullDoc = await Movie.findOne({ movieId: movie.movieId });
-        const ingestRes = await ingestionPipeline.ingestMovie(fullDoc.toObject());
+        const fullDoc = await Movie.findByMovieId(movie.movieId);
+        const ingestRes = await ingestionPipeline.ingestMovie(fullDoc);
         return {
           success: true,
           movie: ingestRes.movie,
@@ -661,7 +677,7 @@ CRITICAL INSTRUCTIONS:
       }
     }
 
-    // 2. Movie is not in MongoDB: External Dynamic Retrieval
+    // 2. Movie is not in Supabase: External Dynamic Retrieval
     console.log(`[ExternalMovieService] Movie "${raw}" not in database. Initiating dynamic external retrieval...`);
 
     const wikiCandidate = await this.searchWikipedia(raw, options);
@@ -687,11 +703,11 @@ CRITICAL INSTRUCTIONS:
 
     console.log(`[ExternalMovieService] Verified movie lore retrieved: "${details.title}" (${details.releaseYear} • ${details.languageLabel}). Structuring lore...`);
 
-    // 3. Structure into Movie document
+    // 3. Structure into Movie record
     const structuredMovie = await this.structureMovieLore(details);
 
-    // 4. Ingest and create vector index in MongoDB
-    console.log(`[ExternalMovieService] Ingesting "${structuredMovie.title}" (${structuredMovie.movieId}) into MongoDB vector store...`);
+    // 4. Ingest and create vector index in Supabase
+    console.log(`[ExternalMovieService] Ingesting "${structuredMovie.title}" (${structuredMovie.movieId}) into Supabase vector store...`);
     const ingestResult = await ingestionPipeline.ingestMovie(structuredMovie);
 
     console.log(`[ExternalMovieService] Ingestion complete: "${ingestResult.movie.title}" with ${ingestResult.chunksCreated} chunks in ${Date.now() - startTime}ms`);

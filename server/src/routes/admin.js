@@ -6,6 +6,7 @@ import { config, getIntegrationStatus } from '../config/env.js';
 import { ragService } from '../services/rag/ragService.js';
 import { ingestionPipeline } from '../services/ingestion/ingestionPipeline.js';
 import { seedMovies } from '../data/seedMovies.js';
+import { releaseStatusService } from '../services/release/releaseStatusService.js';
 
 const router = Router();
 
@@ -27,13 +28,12 @@ const verifyAdmin = (req, res, next) => {
  */
 router.get('/status', verifyAdmin, async (req, res, next) => {
   try {
-    const movieCount = await Movie.countDocuments();
-    const chunkCount = await MovieChunk.countDocuments();
-    const jobCount = await IngestionJob.countDocuments();
-    const verifiedMovies = await Movie.countDocuments({ dataStatus: 'verified' });
-
-    const chunksByType = await MovieChunk.aggregate([
-      { $group: { _id: '$sectionType', count: { $sum: 1 } } }
+    const [movieCount, chunkCount, jobCount, verifiedMovies, chunksByType] = await Promise.all([
+      Movie.count(),
+      MovieChunk.countAll(),
+      IngestionJob.countAll(),
+      Movie.count({ dataStatus: 'verified' }),
+      MovieChunk.countBySectionType(),
     ]);
 
     res.json({
@@ -43,7 +43,7 @@ router.get('/status', verifyAdmin, async (req, res, next) => {
         verifiedMovies,
         chunkCount,
         jobCount,
-        chunksByType: Object.fromEntries(chunksByType.map(c => [c._id, c.count])),
+        chunksByType,
         integrations: getIntegrationStatus(),
         embeddingDimensions: 128,
       },
@@ -58,10 +58,7 @@ router.get('/status', verifyAdmin, async (req, res, next) => {
  */
 router.get('/jobs', verifyAdmin, async (req, res, next) => {
   try {
-    const jobs = await IngestionJob.find()
-      .sort({ createdAt: -1 })
-      .limit(30)
-      .lean();
+    const jobs = await IngestionJob.findRecent(30);
     res.json({ success: true, data: jobs });
   } catch (err) {
     next(err);
@@ -74,16 +71,14 @@ router.get('/jobs', verifyAdmin, async (req, res, next) => {
  */
 router.get('/chunks/:movieId', verifyAdmin, async (req, res, next) => {
   try {
-    const chunks = await MovieChunk.find({ movieId: req.params.movieId })
-      .sort({ chunkIndex: 1 })
-      .lean();
+    const chunks = await MovieChunk.findByMovieId(req.params.movieId);
 
     res.json({
       success: true,
       movieId: req.params.movieId,
       chunkCount: chunks.length,
       chunks: chunks.map(c => ({
-        id: c._id,
+        id: c.id,
         chunkIndex: c.chunkIndex,
         sectionType: c.sectionType,
         text: c.chunkText,
@@ -125,6 +120,54 @@ router.post('/reseed', verifyAdmin, async (req, res, next) => {
   try {
     const results = await ingestionPipeline.seedAllMovies(seedMovies);
     res.json({ success: true, results });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * POST /api/admin/refresh-release-status
+ * Refresh and audit release status and storyline availability for all stored movies
+ */
+router.post('/refresh-release-status', verifyAdmin, async (req, res, next) => {
+  try {
+    const { movieId } = req.body || {};
+    const movies = movieId
+      ? [await Movie.findByMovieId(movieId)].filter(Boolean)
+      : await Movie.findAllFull();
+    const updates = [];
+
+    for (const movie of movies) {
+      const statusInfo = releaseStatusService.getReleaseStatus(movie);
+      const chunkCount = await MovieChunk.countByMovieId(movie.movieId);
+
+      const updated = await Movie.updateByMovieId(movie.movieId, {
+        releaseStatus: statusInfo.releaseStatus,
+        isReleased: statusInfo.isReleased,
+        ottPlatform: statusInfo.ottPlatform || movie.ottPlatform,
+        ottReleaseDate: statusInfo.ottReleaseDate || movie.ottReleaseDate,
+        storylineAvailable: Boolean(movie.plotSummary && movie.plotSummary.length > 50),
+        canonDataVerified: movie.dataStatus === 'verified',
+        plotChunksAvailable: chunkCount > 0,
+      });
+
+      updates.push({
+        movieId: updated.movieId,
+        title: updated.title,
+        releaseYear: updated.releaseYear,
+        releaseStatus: updated.releaseStatus,
+        isReleased: updated.isReleased,
+        ottPlatform: updated.ottPlatform || null,
+        storylineAvailable: updated.storylineAvailable,
+        plotChunksAvailable: updated.plotChunksAvailable,
+      });
+    }
+
+    res.json({
+      success: true,
+      count: updates.length,
+      updates,
+    });
   } catch (err) {
     next(err);
   }

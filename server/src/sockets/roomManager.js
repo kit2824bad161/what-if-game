@@ -1,4 +1,4 @@
-import mongoose from 'mongoose';
+import { isDbConnected } from '../config/db.js';
 import { GameRoom } from '../models/GameRoom.js';
 
 // In-memory active room cache for instant sub-millisecond socket sync
@@ -53,10 +53,9 @@ export class RoomManager {
     activeRooms.set(roomCode, room);
 
     // Save to DB asynchronously if connected
-    if (mongoose.connection.readyState === 1) {
+    if (isDbConnected()) {
       try {
-        const dbRoom = new GameRoom(room);
-        await dbRoom.save();
+        await GameRoom.create(room);
       } catch (err) {
         console.warn(`[RoomManager] DB room save deferred: ${err.message}`);
       }

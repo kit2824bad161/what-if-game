@@ -7,17 +7,27 @@ const __dirname = path.dirname(__filename);
 
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 // Fallback if started from workspace root or other working directory
-if (!process.env.GROQ_API_KEY) {
+if (!process.env.GROQ_API_KEY && !process.env.SUPABASE_URL) {
   dotenv.config({ path: path.resolve(process.cwd(), 'server/.env') });
 }
-if (!process.env.GROQ_API_KEY) {
+if (!process.env.GROQ_API_KEY && !process.env.SUPABASE_URL) {
   dotenv.config({ path: path.resolve(process.cwd(), '.env') });
 }
+
+const supabaseUrl = (process.env.SUPABASE_URL || '').trim();
+const supabaseServiceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+const supabaseAnonKey = (process.env.SUPABASE_ANON_KEY || '').trim();
 
 export const config = {
   port: parseInt(process.env.PORT || '5000', 10),
   nodeEnv: process.env.NODE_ENV || 'development',
-  mongodbUri: process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/whatif_movies',
+  supabase: {
+    url: supabaseUrl,
+    serviceRoleKey: supabaseServiceRoleKey,
+    anonKey: supabaseAnonKey,
+    activeKey: supabaseServiceRoleKey || supabaseAnonKey,
+    hasCredentials: Boolean(supabaseUrl && (supabaseServiceRoleKey || supabaseAnonKey)),
+  },
   groq: {
     apiKey: (process.env.GROQ_API_KEY || '').trim(),
     model: process.env.GROQ_MODEL || 'llama-3.3-70b-versatile',
@@ -58,7 +68,9 @@ export const getIntegrationStatus = () => ({
     status: 'active',
   },
   database: {
-    uriConfigured: Boolean(config.mongodbUri),
-    type: config.mongodbUri.includes('mongodb+srv') ? 'mongodb_atlas' : 'local_mongodb',
+    provider: 'supabase',
+    uriConfigured: config.supabase.hasCredentials,
+    urlConfigured: Boolean(config.supabase.url),
+    type: 'supabase_postgres',
   },
 });

@@ -30,12 +30,16 @@ export const MovieCard = ({ movie }) => {
             {movie.languageLabel || 'Cinema'}
           </Badge>
 
-          {movie.dataStatus === 'verified' && (
+          {movie.ottPlatform ? (
+            <Badge variant="multiverse" size="sm" className="font-mono text-[9px]">
+              {movie.ottPlatform}
+            </Badge>
+          ) : movie.dataStatus === 'verified' ? (
             <Badge variant="canon" size="sm">
               <ShieldCheck className="w-3 h-3" />
               Verified
             </Badge>
-          )}
+          ) : null}
         </div>
 
         {/* Quick Action Overlay on Hover */}

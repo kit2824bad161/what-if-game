@@ -277,7 +277,7 @@ export function registerMovieGuessHandlers(io, socket, roomManager) {
       const state = room?.roomState?.movieGuess;
       if (!state || state.isSolved) return;
 
-      const targetMovie = await Movie.findOne({ movieId: state.secretMovieId }).lean();
+      const targetMovie = await Movie.findByMovieId(state.secretMovieId);
       const isCorrect = isCorrectGuess(guessText, targetMovie);
 
       const guessRecord = {
@@ -358,7 +358,7 @@ export function registerMovieGuessHandlers(io, socket, roomManager) {
     state.isSolved = true;
     room.status = 'round_complete';
 
-    const targetMovie = await Movie.findOne({ movieId: state.secretMovieId }).lean();
+    const targetMovie = await Movie.findByMovieId(state.secretMovieId);
 
     const resolvedPayload = {
       isCorrect: false,

@@ -1,10 +1,9 @@
 import os from 'os';
 import http from 'http';
-import mongoose from 'mongoose';
 import { Server } from 'socket.io';
 import app from './app.js';
 import { config } from './config/env.js';
-import { connectDB } from './config/db.js';
+import { connectDB, disconnectDB } from './config/db.js';
 import { initializeSockets } from './sockets/socketHandler.js';
 import { socketCorsOptions } from './config/cors.js';
 
@@ -45,6 +44,7 @@ async function startServer() {
     console.log(`[Server] Network: http://${lanIp}:${config.port}`);
     console.log(`[Server] Host:    0.0.0.0 (Port ${config.port})`);
     console.log(`[Server] Environment: ${config.nodeEnv}`);
+    console.log(`[Server] Database: Supabase PostgreSQL (${config.supabase.hasCredentials ? 'Configured' : 'Not Configured'})`);
     console.log(`[Server] Groq Mode: ${config.groq.hasKey ? 'Live API (' + config.groq.model + ')' : 'Simulated Fallback Engine'}`);
     console.log(`[Server] Embeddings: ${config.embeddings.provider} (128-dim normalized cosine)`);
     console.log(`[Server] Real-time Multiplayer: Socket.IO initialized (WebSocket + Polling)`);
@@ -68,8 +68,8 @@ async function gracefulShutdown(signal) {
     server.close(async () => {
       console.log('[Server] HTTP server closed.');
       try {
-        await mongoose.disconnect();
-        console.log('[Database] MongoDB disconnected cleanly.');
+        await disconnectDB();
+        console.log('[Database] Supabase client disconnected cleanly.');
       } catch (err) {
         console.error('[Database] Disconnect error:', err.message);
       }

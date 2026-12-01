@@ -20,7 +20,7 @@
 3. **Multi-Turn Persistent Multiverse**:
    - Continue any chosen branch chapter by chapter.
    - Tracks character status, deceased states, and universe world rules.
-   - Persists durable alternate universes in MongoDB.
+   - Persists durable alternate universes in Supabase PostgreSQL.
 4. **Three Real-Time Multiplayer Game Modes (Socket.IO)**:
    - **Mode A: Movie Guess**: Player 1 creates a secret movie puzzle; Player 2 reads a spoiler-sanitized mystery story and unlocks progressive clues. Server-side leak detection prevents name spoiling; scoring with fuzzy title matching (Fuse.js).
    - **Mode B: Co-op Story Room**: Two storytellers take turns building an alternate timeline live over WebSockets.
@@ -44,7 +44,7 @@
 ### Backend
 - **Runtime**: Node.js v24 (ES Modules)
 - **Server**: Express + Socket.IO Server
-- **Database**: MongoDB (Local or MongoDB Atlas) + Mongoose
+- **Database**: Supabase (PostgreSQL) via `@supabase/supabase-js`
 - **AI / LLM**: Groq SDK (`llama-3.3-70b-versatile`) with structured JSON schema + Context-Aware Fallback Engine
 - **Embeddings**: Pluggable adapter (128-dim normalized cosine vectorizer + external embedding provider interface)
 - **Utilities**: Fuse.js (Fuzzy movie matching), UUID, Zod
@@ -67,7 +67,7 @@
          │                    │                       │
          ▼                    ▼                       ▼
 ┌─────────────────┐  ┌─────────────────┐     ┌─────────────────┐
-│  MongoDB Atlas  │  │    Groq API     │     │ Socket.IO Rooms │
+│  Supabase Cloud │  │    Groq API     │     │ Socket.IO Rooms │
 │ Movies & Chunks │  │   Cloud LLM     │     │ Presence & Turns│
 └─────────────────┘  └─────────────────┘     └─────────────────┘
 ```
@@ -78,14 +78,15 @@
 
 ### 1. Prerequisites
 - **Node.js** v18+ (tested on Node v24)
-- **MongoDB** running locally on port 27017 or a MongoDB Atlas connection string.
+- A **Supabase** project with `supabase/schema.sql` applied.
 
 ### 2. Environment Setup
-The project comes pre-configured with a working `.env` in `server/`:
+Configure `server/.env`:
 ```bash
 # server/.env
 PORT=5000
-MONGODB_URI=mongodb://127.0.0.1:27017/whatif_movies
+SUPABASE_URL=https://your-project-ref.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_role_key_here
 GROQ_API_KEY=  # Optional: Add your Groq API key for live Llama 3.3 70B
 GROQ_MODEL=llama-3.3-70b-versatile
 ADMIN_SECRET_KEY=whatif_dev_admin_secret_2026
@@ -99,7 +100,7 @@ From the root directory:
 npm install --prefix server
 npm install --prefix client
 
-# 2. Seed 12 curated Tamil & global movie universes into MongoDB
+# 2. Seed curated Tamil & global movie universes into Supabase
 npm run seed
 ```
 
@@ -141,8 +142,8 @@ npm test
 | `POST` | `/api/rag/retrieve` | Semantic vector search diagnostics |
 | `POST` | `/api/rag/generate-branches` | Forges Branch Alpha & Branch Beta from prompt |
 | `POST` | `/api/rag/continue-timeline` | Continues timeline for next chapter |
-| `GET` | `/api/timelines?guestId=...` | Lists saved universes in MongoDB |
-| `POST` | `/api/timelines` | Persists timeline to MongoDB |
+| `GET` | `/api/timelines?guestId=...` | Lists saved universes in Supabase |
+| `POST` | `/api/timelines` | Persists timeline to Supabase |
 | `POST` | `/api/timelines/:id/turn` | Appends chapter turn to timeline |
 | `DELETE` | `/api/timelines/:id` | Deletes timeline |
 | `GET` | `/api/admin/status` | Ingestion metrics & system diagnostics |
@@ -170,4 +171,4 @@ npm test
 - **Backend (Render / Railway / Fly.io)**:
   - Build Command: `npm install`
   - Start Command: `node src/server.js`
-  - Set `MONGODB_URI` to your MongoDB Atlas connection string.
+  - Set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` to your Supabase project credentials.

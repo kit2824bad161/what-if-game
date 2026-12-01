@@ -25,7 +25,7 @@ export const AlternateTimelineStoryPage = () => {
   // Load active universe from sessionStorage or DB
   useEffect(() => {
     if (existingTimelineId) {
-      // Re-opening an existing saved timeline from MongoDB
+      // Re-opening an existing saved timeline from Supabase
       api.getTimelineById(existingTimelineId)
         .then(res => {
           const t = res.data;
@@ -108,7 +108,7 @@ export const AlternateTimelineStoryPage = () => {
     }
   };
 
-  // Save timeline to MongoDB
+  // Save timeline to Supabase
   const handleSaveTimeline = async () => {
     if (!universeData || isSaving) return;
     setIsSaving(true);
@@ -177,7 +177,7 @@ export const AlternateTimelineStoryPage = () => {
 
           {saveSuccess ? (
             <span className="text-xs font-mono text-[#287A59] flex items-center gap-1.5 font-semibold">
-              <CheckCircle className="w-4 h-4" /> Universe Saved to MongoDB
+              <CheckCircle className="w-4 h-4" /> Universe Saved to Supabase
             </span>
           ) : (
             <Button

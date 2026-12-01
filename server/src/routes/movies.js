@@ -6,7 +6,7 @@ const router = Router();
 
 /**
  * POST /api/movies/resolve
- * Dynamically resolves a movie title: reuses existing MongoDB lore or retrieves from external sources,
+ * Dynamically resolves a movie title: reuses existing Supabase lore or retrieves from external sources,
  * verifies movie identity, structures canon lore, indexes semantic vectors, and returns verified movie.
  */
 router.post('/resolve', async (req, res, next) => {
@@ -31,7 +31,6 @@ router.post('/resolve', async (req, res, next) => {
   }
 });
 
-
 /**
  * GET /api/movies
  * Query params: language, search, genre, page, limit
@@ -39,42 +38,26 @@ router.post('/resolve', async (req, res, next) => {
 router.get('/', async (req, res, next) => {
   try {
     const { language, search, genre, page = 1, limit = 24 } = req.query;
-    const filter = {};
+    const pageNum = Math.max(1, parseInt(page, 10) || 1);
+    const limitNum = Math.max(1, parseInt(limit, 10) || 24);
 
-    if (language && language !== 'all') {
-      filter.language = language;
-    }
-
-    if (genre && genre !== 'all') {
-      filter.genres = genre;
-    }
-
-    if (search && search.trim()) {
-      filter.$or = [
-        { title: { $regex: search.trim(), $options: 'i' } },
-        { originalTitle: { $regex: search.trim(), $options: 'i' } },
-        { overview: { $regex: search.trim(), $options: 'i' } },
-        { director: { $regex: search.trim(), $options: 'i' } },
-      ];
-    }
-
-    const skip = (parseInt(page, 10) - 1) * parseInt(limit, 10);
-    const total = await Movie.countDocuments(filter);
-    const movies = await Movie.find(filter)
-      .select('-plotSummary') // Exclude full plot summary in list for performance
-      .sort({ isFeatured: -1, releaseYear: -1 })
-      .skip(skip)
-      .limit(parseInt(limit, 10))
-      .lean();
+    const { data: movies, total } = await Movie.findAll({
+      language,
+      genre,
+      search,
+      page: pageNum,
+      limit: limitNum,
+      excludePlotSummary: true,
+    });
 
     res.json({
       success: true,
       data: movies,
       pagination: {
         total,
-        page: parseInt(page, 10),
-        limit: parseInt(limit, 10),
-        totalPages: Math.ceil(total / limit),
+        page: pageNum,
+        limit: limitNum,
+        totalPages: Math.ceil(total / limitNum),
       },
     });
   } catch (err) {
@@ -87,9 +70,7 @@ router.get('/', async (req, res, next) => {
  */
 router.get('/featured', async (req, res, next) => {
   try {
-    const featured = await Movie.find({ isFeatured: true })
-      .limit(6)
-      .lean();
+    const featured = await Movie.findFeatured(6);
     res.json({ success: true, data: featured });
   } catch (err) {
     next(err);
@@ -101,7 +82,7 @@ router.get('/featured', async (req, res, next) => {
  */
 router.get('/:movieId', async (req, res, next) => {
   try {
-    const movie = await Movie.findOne({ movieId: req.params.movieId }).lean();
+    const movie = await Movie.findByMovieId(req.params.movieId);
     if (!movie) {
       return res.status(404).json({ success: false, message: `Movie with id "${req.params.movieId}" not found.` });
     }
@@ -117,9 +98,7 @@ router.get('/:movieId', async (req, res, next) => {
  */
 router.get('/:movieId/canon', async (req, res, next) => {
   try {
-    const movie = await Movie.findOne({ movieId: req.params.movieId })
-      .select('title originalTitle releaseYear languageLabel director characters canonEvents worldRules sourceAttribution dataStatus')
-      .lean();
+    const movie = await Movie.findByMovieId(req.params.movieId);
 
     if (!movie) {
       return res.status(404).json({ success: false, message: `Movie "${req.params.movieId}" not found.` });

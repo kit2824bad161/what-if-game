@@ -1,7 +1,6 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import mongoose from 'mongoose';
-import { connectDB } from '../config/db.js';
+import { connectDB, disconnectDB } from '../config/db.js';
 import { Movie } from '../models/Movie.js';
 import { MovieChunk } from '../models/MovieChunk.js';
 import { externalMovieService } from '../services/retrieval/externalMovieService.js';
@@ -15,10 +14,10 @@ describe('Dynamic Movie Retrieval Pipeline Suite', () => {
   });
 
   it('Case 1: Reuses a movie already in the database without external API calls', async () => {
-    const existing = await Movie.findOne({ movieId: 'vikram-2022' }).lean();
-    assert.ok(existing, 'Vikram seed movie exists in MongoDB');
+    const existing = await Movie.findByMovieId('vikram-2022');
+    assert.ok(existing, 'Vikram seed movie exists in Supabase');
 
-    const initialChunks = await MovieChunk.countDocuments({ movieId: 'vikram-2022' });
+    const initialChunks = await MovieChunk.countByMovieId('vikram-2022');
     assert.ok(initialChunks > 0, 'Vikram has indexed chunks');
 
     const result = await externalMovieService.resolveAndIngestMovie('Vikram');
@@ -28,11 +27,11 @@ describe('Dynamic Movie Retrieval Pipeline Suite', () => {
     assert.equal(result.movie.movieId, 'vikram-2022');
 
     // Chunks should not be duplicated
-    const chunksAfter = await MovieChunk.countDocuments({ movieId: 'vikram-2022' });
+    const chunksAfter = await MovieChunk.countByMovieId('vikram-2022');
     assert.equal(chunksAfter, initialChunks, 'Repeated request must not duplicate chunks');
   });
 
-  it('Case 2: Resolves a movie that exists in MongoDB via alias or case-insensitive search', async () => {
+  it('Case 2: Resolves a movie that exists in Supabase via alias or case-insensitive search', async () => {
     const result = await externalMovieService.resolveAndIngestMovie('kaithi');
     assert.equal(result.success, true);
     assert.equal(result.source, 'database');
@@ -48,8 +47,8 @@ describe('Dynamic Movie Retrieval Pipeline Suite', () => {
     assert.equal(result.movie.language, 'ta');
     assert.equal(result.movie.languageLabel, 'Tamil');
 
-    // Verify chunks exist in MongoDB
-    const chunks = await MovieChunk.find({ movieId: result.movie.movieId }).lean();
+    // Verify chunks exist in Supabase
+    const chunks = await MovieChunk.findByMovieId(result.movie.movieId);
     assert.ok(chunks.length >= 6, `Expected at least 6 chunks, got ${chunks.length}`);
     assert.ok(chunks.some(c => c.sectionType === 'plot'), 'Has plot chunks');
     assert.ok(chunks.some(c => c.sectionType === 'character'), 'Has character chunks');
@@ -68,8 +67,8 @@ describe('Dynamic Movie Retrieval Pipeline Suite', () => {
     assert.equal(result.reason, 'not_found');
     assert.ok(result.message.includes('Could not find verified movie information'));
 
-    // Verify nothing bogus was stored in MongoDB
-    const stored = await Movie.findOne({ title: new RegExp(bogusTitle, 'i') });
+    // Verify nothing bogus was stored in Supabase
+    const stored = await Movie.findByTitleOrAlias(bogusTitle);
     assert.equal(stored, null, 'No bogus document should be saved in DB');
   });
 
@@ -93,19 +92,19 @@ describe('Dynamic Movie Retrieval Pipeline Suite', () => {
   it('Case 7: Confirms repeated requests reuse stored movie data and avoid duplicate chunks', async () => {
     // First call
     const first = await externalMovieService.resolveAndIngestMovie('Roja');
-    const firstCount = await MovieChunk.countDocuments({ movieId: first.movie.movieId });
+    const firstCount = await MovieChunk.countByMovieId(first.movie.movieId);
 
     // Second call
     const second = await externalMovieService.resolveAndIngestMovie('Roja');
     assert.equal(second.source, 'database');
     assert.equal(second.isNew, false);
 
-    const secondCount = await MovieChunk.countDocuments({ movieId: first.movie.movieId });
+    const secondCount = await MovieChunk.countByMovieId(first.movie.movieId);
     assert.equal(firstCount, secondCount, 'Chunk count must remain identical on repeated lookups');
   });
 
   it('Case 8: RAG pipeline retrieves relevant chunks for dynamically ingested movie and passes to Groq', async () => {
-    const movie = await Movie.findOne({ movieId: 'roja-1992' }).lean();
+    const movie = await Movie.findByMovieId('roja-1992');
     assert.ok(movie, 'Roja is present in database');
 
     const whatIf = 'What if Rishi negotiated directly with Liaqat on the first day?';
@@ -138,6 +137,6 @@ describe('Dynamic Movie Retrieval Pipeline Suite', () => {
   });
 
   after(async () => {
-    await mongoose.disconnect();
+    await disconnectDB();
   });
 });

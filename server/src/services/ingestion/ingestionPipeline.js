@@ -6,57 +6,60 @@ import { embeddingService } from '../embeddings/embeddingService.js';
 
 export class IngestionPipeline {
   /**
-   * Ingest a movie into the database and build its semantic vector index
+   * Ingest a movie into Supabase and build its semantic vector index
    */
   async ingestMovie(movieData, options = { forceReingest: false }) {
     const startTime = Date.now();
     const jobId = `job_${uuidv4().slice(0, 8)}`;
 
-    const job = new IngestionJob({
+    const jobMetadata = {
+      source: 'TMDB & Curated Movie Knowledge Base',
+      embeddingModel: 'whatif-semantic-v1',
+      durationMs: 0,
+    };
+
+    let job = await IngestionJob.create({
       jobId,
       movieId: movieData.movieId,
       movieTitle: movieData.title,
       status: 'processing',
       stage: 'metadata_fetch',
+      chunksCreated: 0,
+      errorLogs: [],
+      metadata: jobMetadata,
     });
-    await job.save();
 
     try {
       // 1. Check existing movie
-      let movie = await Movie.findOne({ movieId: movieData.movieId });
+      let movie = await Movie.findByMovieId(movieData.movieId);
 
       if (movie && !options.forceReingest) {
         // If movie already exists with verified chunks, return it
-        const existingChunks = await MovieChunk.countDocuments({ movieId: movieData.movieId });
+        const existingChunks = await MovieChunk.countByMovieId(movieData.movieId);
         if (existingChunks > 0) {
-          job.status = 'completed';
-          job.stage = 'completed';
-          job.chunksCreated = existingChunks;
-          job.metadata.durationMs = Date.now() - startTime;
-          await job.save();
+          job = await IngestionJob.updateByJobId(jobId, {
+            status: 'completed',
+            stage: 'completed',
+            chunksCreated: existingChunks,
+            metadata: { ...jobMetadata, durationMs: Date.now() - startTime },
+          });
           return { movie, job, chunksCreated: existingChunks, status: 'already_ingested' };
         }
       }
 
-      // 2. Upsert Movie Document
-      if (!movie) {
-        movie = new Movie(movieData);
-      } else {
-        Object.assign(movie, movieData);
-      }
-      await movie.save();
+      // 2. Upsert Movie Record
+      movie = await Movie.upsert(movieData);
 
-      job.stage = 'chunking';
-      await job.save();
+      await IngestionJob.updateByJobId(jobId, { stage: 'chunking' });
 
       // 3. Clear existing chunks if re-ingesting
-      await MovieChunk.deleteMany({ movieId: movie.movieId });
+      await MovieChunk.deleteByMovieId(movie.movieId);
 
       // 4. Generate structured semantic chunks
       const rawChunks = [];
 
       // A. Plot summary chunks
-      const plotParagraphs = movie.plotSummary
+      const plotParagraphs = (movie.plotSummary || '')
         .split('\n\n')
         .map(p => p.trim())
         .filter(p => p.length > 50);
@@ -68,7 +71,7 @@ export class IngestionPipeline {
           sectionType: 'plot',
           chunkText: paragraph,
           metadata: {
-            characters: movie.characters.map(c => c.name),
+            characters: (movie.characters || []).map(c => c.name),
             events: [`Plot Narrative Act ${idx + 1}`],
             importance: idx === 0 || idx === plotParagraphs.length - 1 ? 'high' : 'medium',
           },
@@ -135,8 +138,7 @@ export class IngestionPipeline {
       }
 
       // 5. Generate semantic embeddings in batch
-      job.stage = 'embedding_generation';
-      await job.save();
+      await IngestionJob.updateByJobId(jobId, { stage: 'embedding_generation' });
 
       for (const chunk of rawChunks) {
         chunk.embedding = await embeddingService.generateEmbedding(chunk.chunkText);
@@ -144,21 +146,22 @@ export class IngestionPipeline {
       }
 
       // 6. Insert all chunks
-      job.stage = 'indexing';
-      await job.save();
-
+      await IngestionJob.updateByJobId(jobId, { stage: 'indexing' });
       await MovieChunk.insertMany(rawChunks);
 
       // 7. Update movie metadata
-      movie.chunkCount = rawChunks.length;
-      movie.dataStatus = 'verified';
-      await movie.save();
+      movie = await Movie.updateByMovieId(movie.movieId, {
+        chunkCount: rawChunks.length,
+        dataStatus: 'verified',
+        plotChunksAvailable: rawChunks.length > 0,
+      });
 
-      job.status = 'completed';
-      job.stage = 'completed';
-      job.chunksCreated = rawChunks.length;
-      job.metadata.durationMs = Date.now() - startTime;
-      await job.save();
+      job = await IngestionJob.updateByJobId(jobId, {
+        status: 'completed',
+        stage: 'completed',
+        chunksCreated: rawChunks.length,
+        metadata: { ...jobMetadata, durationMs: Date.now() - startTime },
+      });
 
       return {
         movie,
@@ -167,11 +170,16 @@ export class IngestionPipeline {
         status: 'ingested_successfully',
       };
     } catch (error) {
-      job.status = 'failed';
-      job.stage = 'error';
-      job.errorLogs.push({ message: error.message });
-      job.metadata.durationMs = Date.now() - startTime;
-      await job.save();
+      try {
+        await IngestionJob.updateByJobId(jobId, {
+          status: 'failed',
+          stage: 'error',
+          errorLogs: [{ message: error.message, timestamp: new Date().toISOString() }],
+          metadata: { ...jobMetadata, durationMs: Date.now() - startTime },
+        });
+      } catch {
+        // Preserve original error
+      }
       throw error;
     }
   }
