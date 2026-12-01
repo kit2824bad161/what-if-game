@@ -4,15 +4,33 @@
  * 
  * Resolves API Base URL:
  * 1. If VITE_API_URL is configured (e.g. in Vercel or client/.env), normalizes it to guarantee
- *    a clean base ending in '/api' without double '/api/api' prefixes.
+ *    a clean URL with protocol and trailing '/api' without double '/api/api' prefixes.
  * 2. If running on a local private LAN IP (e.g. 192.168.x.x or 10.x.x.x), connects to port 5000: http://<LAN-IP>:5000/api
  * 3. Default to '/api' for localhost development (served via Vite proxy) or same-origin deployments.
  */
+let hasWarnedMissingProdApiUrl = false;
+
+export const normalizeEnvUrl = (rawUrl) => {
+  if (!rawUrl || typeof rawUrl !== 'string') return '';
+  let trimmed = rawUrl.trim().replace(/^['"]|['"]$/g, '').trim().replace(/\/+$/, '');
+  if (!trimmed) return '';
+
+  // If user configured a domain without protocol (e.g. my-backend.vercel.app),
+  // prepend https:// (or http:// for localhost/LAN) so fetch() never treats it as a relative path.
+  if (!/^https?:\/\//i.test(trimmed) && !trimmed.startsWith('/')) {
+    const isLocalHost = /^(localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(trimmed);
+    trimmed = `${isLocalHost ? 'http' : 'https'}://${trimmed}`;
+  }
+
+  return trimmed;
+};
+
 export const getApiBaseUrl = () => {
-  const envUrl = import.meta.env.VITE_API_URL;
-  if (envUrl && typeof envUrl === 'string' && envUrl.trim().length > 0) {
-    const trimmed = envUrl.trim().replace(/\/+$/, '');
-    return trimmed.endsWith('/api') ? trimmed : `${trimmed}/api`;
+  const normalizedEnv = normalizeEnvUrl(import.meta.env?.VITE_API_URL);
+  if (normalizedEnv) {
+    return /\/api$/i.test(normalizedEnv)
+      ? normalizedEnv.replace(/\/api$/i, '/api')
+      : `${normalizedEnv}/api`;
   }
 
   if (typeof window !== 'undefined' && window.location) {
@@ -25,8 +43,16 @@ export const getApiBaseUrl = () => {
       return `${protocol}//${hostname}:5000/api`;
     }
 
-    // In production without explicit VITE_API_URL, default to same-domain '/api'
+    // In production without explicit VITE_API_URL, warn once because separate Vercel deployments
+    // require VITE_API_URL pointing to the deployed backend project.
     if (hostname !== 'localhost' && hostname !== '127.0.0.1') {
+      if (!hasWarnedMissingProdApiUrl) {
+        hasWarnedMissingProdApiUrl = true;
+        console.warn(
+          '[API Config] VITE_API_URL is not set. Requests are falling back to same-origin "/api". ' +
+          'If client and server are deployed separately (e.g. on Vercel), set VITE_API_URL to your backend URL and redeploy.'
+        );
+      }
       return '/api';
     }
   }
@@ -41,13 +67,15 @@ async function apiRequest(endpoint, options = {}) {
   const apiBase = getApiBaseUrl();
   const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
   const url = `${apiBase}${cleanEndpoint}`;
+  const method = (options.method || 'GET').toUpperCase();
 
   const config = {
+    ...options,
+    method,
     headers: {
       'Content-Type': 'application/json',
       ...options.headers,
     },
-    ...options,
   };
 
   if (options.body && typeof options.body === 'object') {
@@ -58,16 +86,29 @@ async function apiRequest(endpoint, options = {}) {
     const response = await fetch(url, config);
 
     // Safely parse JSON or handle plain text / HTML error responses gracefully
-    const contentType = response.headers.get('content-type') || '';
+    const contentType = (response.headers.get('content-type') || '').toLowerCase();
     let data;
     if (contentType.includes('application/json')) {
       data = await response.json();
     } else {
       const text = await response.text();
-      data = { message: text || `HTTP ${response.status} ${response.statusText}` };
+      if (contentType.includes('text/html') || /^\s*<!doctype\s+html/i.test(text)) {
+        throw new Error(
+          `API request (${method} ${url}) received HTML instead of JSON. ` +
+          'Check that VITE_API_URL is set to your deployed backend URL (e.g. https://your-server.vercel.app/api) and redeploy.'
+        );
+      }
+      data = { message: text || `HTTP ${response.status} ${response.statusText}`.trim() };
     }
 
     if (!response.ok) {
+      if (response.status === 405) {
+        const detail = data?.message && !/^HTTP\s*405/i.test(data.message) ? ` (${data.message})` : '';
+        throw new Error(
+          `HTTP 405 Method Not Allowed at ${method} ${url}${detail}. ` +
+          'Ensure VITE_API_URL points to your Express backend deployment (not the static frontend host) and redeploy.'
+        );
+      }
       const errorMsg = data.message || data.error || `Request failed with status ${response.status}`;
       throw new Error(errorMsg);
     }

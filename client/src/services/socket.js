@@ -1,22 +1,19 @@
 import { io } from 'socket.io-client';
+import { normalizeEnvUrl } from './api.js';
 
 let socketInstance = null;
 
 export const getSocketUrl = () => {
   // 1. Explicit Socket URL configured in environment
-  if (import.meta.env.VITE_SOCKET_URL && typeof import.meta.env.VITE_SOCKET_URL === 'string') {
-    const trimmed = import.meta.env.VITE_SOCKET_URL.trim();
-    if (trimmed.length > 0) {
-      return trimmed.replace(/\/+$/, '');
-    }
+  const normalizedSocket = normalizeEnvUrl(import.meta.env?.VITE_SOCKET_URL);
+  if (normalizedSocket) {
+    return normalizedSocket;
   }
 
   // 2. Derive from VITE_API_URL if socket URL not explicitly set
-  if (import.meta.env.VITE_API_URL && typeof import.meta.env.VITE_API_URL === 'string') {
-    const trimmedApi = import.meta.env.VITE_API_URL.trim().replace(/\/+$/, '');
-    if (trimmedApi.length > 0) {
-      return trimmedApi.replace(/\/api\/?$/, '');
-    }
+  const normalizedApi = normalizeEnvUrl(import.meta.env?.VITE_API_URL);
+  if (normalizedApi) {
+    return normalizedApi.replace(/\/api\/?$/, '');
   }
 
   // 3. Browser environment fallback

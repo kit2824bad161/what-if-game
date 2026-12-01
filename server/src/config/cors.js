@@ -9,17 +9,26 @@ import { config } from './env.js';
  * 4. Standard private IPv4 LAN addresses (RFC 1918): 10.x, 172.16-31.x, 192.168.x on port 5173, 4173, or 5000
  * 5. Production and preview deployments on Vercel (*.vercel.app)
  */
+const EXPLICIT_ALLOWED_ORIGINS = [
+  'https://what-if-game-kohl.vercel.app',
+];
+
 export const isAllowedOrigin = (origin) => {
   if (!origin) return true;
 
   // Trim trailing slash for normalized comparison
   const normalized = origin.trim().replace(/\/+$/, '');
 
+  // 0. Explicitly permitted production client origins
+  if (EXPLICIT_ALLOWED_ORIGINS.includes(normalized)) {
+    return true;
+  }
+
   // 1. Explicitly configured CLIENT_URL (supports comma-separated list)
   if (config.clientUrl && typeof config.clientUrl === 'string') {
     const configuredOrigins = config.clientUrl
       .split(',')
-      .map((u) => u.trim().replace(/\/+$/, ''))
+      .map((u) => u.trim().replace(/^['"]|['"]$/g, '').trim().replace(/\/+$/, ''))
       .filter(Boolean);
 
     if (configuredOrigins.includes(normalized)) {
@@ -39,7 +48,7 @@ export const isAllowedOrigin = (origin) => {
   }
 
   // 4. Vercel deployment domains (production and git preview branches)
-  if (/^https:\/\/[a-zA-Z0-9_-]+\.vercel\.app$/.test(normalized)) {
+  if (/^https:\/\/([a-zA-Z0-9_-]+\.)+vercel\.app$/.test(normalized)) {
     return true;
   }
 
@@ -59,7 +68,7 @@ export const expressCorsOptions = {
     }
   },
   credentials: true,
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'HEAD'],
   allowedHeaders: ['Content-Type', 'Authorization', 'x-admin-key'],
   maxAge: 86400,
 };

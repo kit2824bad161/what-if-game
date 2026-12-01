@@ -123,7 +123,8 @@ If you prefer deploying the backend on Vercel alongside the frontend:
 2. Set **Root Directory** to `server`.
 3. Add backend environment variables (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GROQ_API_KEY`, `CLIENT_URL`, etc.).
 4. The backend includes [`server/vercel.json`](file:///c:/Users/vinus/what-if%20game/server/vercel.json) and [`server/api/index.js`](file:///c:/Users/vinus/what-if%20game/server/api/index.js) for serverless execution.
-5. **Limitation**: All REST API routes (`/api/movies`, `/api/health`, `/api/rag`, `/api/timelines`) will work, but **Socket.IO multiplayer requires a persistent server** and will not establish WebSocket connections on Vercel Serverless.
+5. In your **frontend** Vercel project (`client/`), set `VITE_API_URL=https://<your-backend-project>.vercel.app/api` and **Redeploy** (Vite bakes `VITE_*` variables at build time; without `VITE_API_URL`, requests fall back to `/api` on the static frontend domain and `POST` endpoints like `/api/movies/resolve` will fail with `405 Method Not Allowed`).
+6. **Limitation**: All REST API routes (`/api/movies`, `/api/movies/resolve`, `/api/health`, `/api/rag`, `/api/timelines`) will work, but **Socket.IO multiplayer requires a persistent server** and will not establish WebSocket connections on Vercel Serverless.
 
 ---
 

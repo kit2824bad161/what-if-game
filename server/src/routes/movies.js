@@ -31,6 +31,14 @@ router.post('/resolve', async (req, res, next) => {
   }
 });
 
+router.all('/resolve', (req, res) => {
+  res.setHeader('Allow', 'POST, OPTIONS');
+  return res.status(405).json({
+    success: false,
+    message: `Method ${req.method} not allowed on /api/movies/resolve. Use POST with JSON body { "title": "..." }.`,
+  });
+});
+
 /**
  * GET /api/movies
  * Query params: language, search, genre, page, limit
